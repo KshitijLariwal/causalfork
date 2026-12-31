@@ -16,8 +16,10 @@
     "isolatedModules": true,
     "noEmit": true,
     "paths": {
+      "@causalfork/browser-ml": ["./packages/browser-ml/src/index.ts"],
       "@causalfork/causal-core": ["./packages/causal-core/src/index.ts"],
-      "@causalfork/cedar-ir": ["./packages/cedar-ir/src/index.ts"]
+      "@causalfork/cedar-ir": ["./packages/cedar-ir/src/index.ts"],
+      "@causalfork/sandbox": ["./packages/sandbox/src/index.ts"]
     }
   },
   "include": [

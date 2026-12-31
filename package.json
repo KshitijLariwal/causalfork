@@ -6,14 +6,17 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.base.json",
     "test": "vitest run",
+    "test:unit": "vitest run --project unit",
     "test:cedar": "vitest run --project unit tests/unit/cedar-parity.test.ts",
     "test:worker": "vitest run --project worker",
     "dev": "wrangler dev",
     "check:secrets": "bash scripts/check-secrets.sh"
   },
   "dependencies": {
+    "@causalfork/browser-ml": "workspace:*",
     "@causalfork/causal-core": "workspace:*",
     "@causalfork/cedar-ir": "workspace:*",
+    "@causalfork/sandbox": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {

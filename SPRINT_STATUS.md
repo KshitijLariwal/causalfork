@@ -8,7 +8,8 @@
 | :--- | :--- | :--- |
 | Step 0 — Bootstrap & Guardrails | `COMPLETE` | Repo hygiene, `AGENTS.md`, scoped `.agents/` rules & skills, secret scanner, live provider probe, CF Free bindings |
 | Sprint 1 — Foundation & Core Schemas | `COMPLETE` | Monorepo scaffold, `packages/causal-core/`, `packages/cedar-ir/` 100/100 parity, `TraceSessionDO`, `CounterfactualReplayWorkflow`, D1 `META_DB` migration |
-| Sprint 2 — Edge Worker & Durable Governance | `NOT STARTED` | `src/worker/`, `TraceSessionDO`, D1 `META_DB` audit log, `CounterfactualReplayWorkflow` |
+| Sprint 2A — Datasets, Tri-Engine & Browser ML | `COMPLETE` | 184 real Who&When + 20 curated TRAIL (`3.5M`), ModCue/AE-SCM/DTMC/TRIAGE/`pass^k`, WGSL/PII worker, QuickJS-WASM sandbox (15/15 blocked) |
+| Sprint 2B — Live Inference Waterfall & APIs | `NEXT` | Live provider routing (`gemini-3.5-flash-lite`, `gemini-decision-2`, Groq, Workers AI), KV/D1 cache, quota ledger |
 | Sprint 3 — Dark IDE Workbench & DAG UI | `NOT STARTED` | `apps/web/`, bundled Who&When baseline, deterministic Dagre DAG, 4-viewport layout |
 | Sprint 4 — Live Inference, Cedar Lab & Client ML | `NOT STARTED` | Provider routing, `gemini-decision-2` EOF guard, lazy WebGPU/WASM modules, honest badges |
 | Sprint 5 — Evals, E2E Gates & Deployment | `NOT STARTED` | Track A/B evals, Playwright 4-viewport overlap gate, live Cloudflare Workers Free deploy |
@@ -76,12 +77,28 @@
 
 > **Note:** `@cloudflare/vitest-pool-workers@0.23.0` emitted a rename notice (`@cloudflare/vitest-plugin`) and caps local `workerd` compatibility date to `2026-08-22`; `vitest.config.ts` overrides `miniflare.compatibilityDate` to `'2026-08-22'` while `wrangler.jsonc` keeps `"compatibility_date": "2026-12-30"`.
 
-## Sprint 2 — Edge Worker & Durable Governance (`NOT STARTED`)
+## Sprint 2A — Datasets, Tri-Engine & Browser ML (`COMPLETE`)
 
-- [ ] Configure `wrangler.jsonc` (no duplicate `vars`/`secrets`, no `run_worker_first` on static assets)
-- [ ] Implement `TraceSessionDO` (SQLite, WebSocket Hibernation API, zero `setInterval`)
-- [ ] Implement D1 (`META_DB`) append-only `policy_audit_log` (OWASP ASI10)
-- [ ] Implement `CounterfactualReplayWorkflow` with `step.waitForEvent`
+- [x] Author reproducible `scripts/prepare-datasets.py` and generate `data/traces/` (`3.5M` total, strictly `< 5 MB`):
+  - `catalog.json` (`72K`, 205 entries incl. `whowhen-demo-01` flagship)
+  - `whowhen-featured.json` (`295K`, 20 real Who&When: 12 AG + 8 HC; `whowhen-demo-01` = 4 agents, 10 steps, `gt_step=3`)
+  - `whowhen-full.json` (`3.1M`, all 184 real `Kevin355/Who_and_When`: 126 AG + 58 HC)
+  - `trail-curated.json` (`35K`, 20 curated TRAIL-style multi-error fixtures explicitly tagged `curated_synthetic_trail_style`)
+- [x] Add tri-engine modules to `packages/causal-core/`: `canonicalizer.ts`, `ae-scm.ts`, `dtmc.ts`, `triage.ts`, `metrics.ts` (zero breaking changes to Sprint 1 exports)
+- [x] Add `packages/browser-ml/`: `cosine-similarity.wgsl`, CPU/WebGPU cosine runners, honest `classifyComputeRuntime()`, deterministic PII scrubber + optional Rampart ONNX loader, typed lazy ML Web Worker (`@huggingface/transformers` v4 default `Xenova/all-MiniLM-L6-v2` quantized 384-dim)
+- [x] Add `packages/sandbox/`: QuickJS-WASM isolated transform & VeriGap isomorphic perturbation sandbox (`8 MB` memory limit, `256 KB` stack cap, gas/time interrupt handler, frozen prototypes, JSON-only boundary)
+- [x] Pass all Automated Exit Gates:
+  - `du -sh data/traces && ls -lh data/traces`: **exit `0`** (`3.5M` total)
+  - `pnpm run typecheck`: **exit `0`** (zero errors)
+  - `pnpm run test:unit`: **exit `0`** (`4 passed (4)`, `31 passed (31)` — `wgsl-cosine` 4/4, `causal-core` 5/5, `cedar-parity` 5/5 with 100/100 parity & `0.025986 ms/eval`, `quickjs-sandbox` 17/17 with 15/15 escape vectors blocked + VeriGap)
+  - `pnpm run test:worker`: **exit `0`** (`1 passed (1)`, `5 passed (5)` — zero Sprint 1 regressions)
+  - `bash scripts/check-secrets.sh`: **exit `0`** (`38 tracked/staged file(s) scanned; .env.example verified placeholder-only`)
+
+## Sprint 2B — Live Inference Waterfall & APIs (`NEXT`)
+
+- [ ] Wire live provider adapters (`gemini-3.5-flash-lite`, `gemini-decision-2` via `POST /v1beta/decisions` + `\n---END_OF_TRACE---`, Groq `openai/gpt-oss-120b` + `llama-prompt-guard-2-86m`, Workers AI fallback)
+- [ ] Enforce `503`/timeout/`429` failover waterfall, fence-stripping, Zod `.strict()`, and D1 `quota_ledger` tracking
+- [ ] Connect `CounterfactualReplayWorkflow` to live counterfactual rollout & honest provenance badges
 
 ## Sprint 3 — Dark IDE Workbench & DAG UI (`NOT STARTED`)
 
