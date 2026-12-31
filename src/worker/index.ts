@@ -1,16 +1,25 @@
 import { z } from 'zod';
 import {
+  buildAeScm,
   canonicalJsonStringify,
   CedarAuthRequestSchema,
+  extractModCueTriplesDeterministic,
+  formatModCueSummary,
   HitlApprovalPayloadSchema,
   IngestTracePayloadSchema,
+  LlmModCueResponseSchema,
+  rankTriageSteps,
   sha256Hex,
+  type CausalEdge,
   type CedarAuthRequest,
 } from '@causalfork/causal-core';
 import { BASELINE_CEDAR_IR, evaluateCedarIr } from '@causalfork/cedar-ir';
 import { appendPolicyAuditRecord, listPolicyAuditRecords } from './audit.ts';
 import type { Env } from './env.ts';
 import { verifyWebhookHmac } from './hmac.ts';
+import { runDecisionRouter } from './llm/decision-router.ts';
+import { getQuotaSnapshot, parseHeliumCap } from './llm/quota-ledger.ts';
+import { runGenerativeWaterfall } from './llm/waterfall.ts';
 
 export { TraceSessionDO } from './do/TraceSessionDO.ts';
 export { CounterfactualReplayWorkflow } from './workflows/CounterfactualReplayWorkflow.ts';
@@ -39,6 +48,45 @@ const RollbackRequestSchema = z
     branchId: z.string().min(1),
   })
   .strict();
+
+const EscalateRequestSchema = z
+  .object({
+    prompt: z.string().min(1).max(6000).optional(),
+  })
+  .strict();
+
+const HeliumDiagnosisSchema = z
+  .object({
+    rootCauseStepIdx: z.number().int().nonnegative(),
+    rootCauseAgent: z.string().min(1),
+    diagnosis: z.string().min(1).max(1200),
+    recommendedIntervention: z.string().min(1).max(800),
+  })
+  .strict();
+
+function extractByokHeaders(request: Request): { geminiKey?: string; openRouterKey?: string } {
+  const geminiKey = request.headers.get('x-byok-gemini-key')?.trim() || undefined;
+  const openRouterKey = request.headers.get('x-byok-openrouter-key')?.trim() || undefined;
+  return {
+    ...(geminiKey ? { geminiKey } : {}),
+    ...(openRouterKey ? { openRouterKey } : {}),
+  };
+}
+
+function mapAeScmEdgeRelation(
+  type: 'data_lineage' | 'schema_cascade' | 'delegation' | 'semantic_webgpu',
+): CausalEdge['relation'] {
+  switch (type) {
+    case 'data_lineage':
+      return 'data_dependency';
+    case 'schema_cascade':
+      return 'tool_effect';
+    case 'delegation':
+      return 'temporal';
+    case 'semantic_webgpu':
+      return 'causal_blame';
+  }
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -399,6 +447,214 @@ async function handleSearch(request: Request, sessionId: string, env: Env): Prom
   return jsonResponse({ ok: true, sessionId, matches });
 }
 
+async function handleQuota(env: Env): Promise<Response> {
+  const snapshot = await getQuotaSnapshot(env.META_DB, parseHeliumCap(env.HELIUM_DAILY_RESERVE_CAP));
+  return jsonResponse(snapshot);
+}
+
+async function handleAnalyzeSession(
+  request: Request,
+  sessionId: string,
+  env: Env,
+): Promise<Response> {
+  const byok = extractByokHeaders(request);
+  const stub = env.TRACE_SESSION.getByName(sessionId);
+  const snapshot = await stub.getSessionSnapshot(sessionId);
+  const mainSteps = snapshot.steps.filter((s) => (s.branchId ?? 'main') === 'main');
+  if (mainSteps.length === 0) {
+    return jsonResponse({ error: 'Session has no steps to analyze' }, 404);
+  }
+
+  // Stage 1: Deterministic ModCue canonicalization + optional LLM refinement via waterfall
+  const deterministicTriples = extractModCueTriplesDeterministic(mainSteps);
+  const compressedSummary = formatModCueSummary(deterministicTriples, 6_000);
+  const canonPrompt = `Refine these ModCue triples for causal failure analysis. Return ONLY strict JSON matching {"triples":[{"stepIdx":0,"agent":"...","action":"...","state":"...","summary":"..."}]}.\n\n${compressedSummary}`;
+
+  const canonRes = await runGenerativeWaterfall({
+    env,
+    task: 'modcue_canonicalize',
+    prompt: canonPrompt,
+    schema: LlmModCueResponseSchema,
+    estimatedTokens: Math.ceil(canonPrompt.length / 4) + 256,
+    byok,
+    allowCache: true,
+    deterministicFallback: () => ({ triples: deterministicTriples }),
+  });
+
+  const activeTriples = canonRes.ok ? canonRes.data.triples : deterministicTriples;
+
+  // Stage 2: Calibrated decision scoring over compressed triples with EOF sentinel
+  const receiptsByStep = new Map<number, boolean>();
+  for (const s of mainSteps) {
+    receiptsByStep.set(s.stepIdx, s.kind !== 'tool_call' || Boolean(s.manifestSha256));
+  }
+  const decisionRes = await runDecisionRouter({
+    env,
+    triples: activeTriples,
+    receiptsByStep,
+    untrustedText: mainSteps.map((s) => s.content).join('\n').slice(0, 1500),
+    byokGeminiKey: byok.geminiKey,
+  });
+
+  // Stage 3: AE-SCM DAG edges & TRIAGE severity ranking with VeriPhy abstention
+  const aeScm = buildAeScm(mainSteps);
+  const scoreByStep = new Map(decisionRes.scores.map((s) => [s.stepIdx, s]));
+  const rankedSteps = rankTriageSteps(
+    mainSteps.map((s) => {
+      const dec = scoreByStep.get(s.stepIdx);
+      return {
+        stepIdx: s.stepIdx,
+        agentId: s.agentId,
+        suspicionProb: dec?.errorProb ?? 0,
+        causalImpact: aeScm.impactByStepIdx[s.stepIdx] ?? 0,
+        confidence: dec?.confidence ?? 0.5,
+        hasRequiredReceipts: dec?.hasRequiredReceipts ?? true,
+      };
+    }),
+  );
+
+  const causalEdges: CausalEdge[] = aeScm.edges.map((e, idx) => ({
+    edgeId: `aescm-${idx}-${e.sourceStepIdx}-${e.targetStepIdx}`,
+    branchId: 'main',
+    sourceStepIdx: e.sourceStepIdx,
+    targetStepIdx: e.targetStepIdx,
+    relation: mapAeScmEdgeRelation(e.type),
+    weight: e.weight,
+  }));
+
+  // Non-blocking Vectorize similarity lookup with graceful DO FTS5 fallback
+  let similarPatterns: Array<{ id: string; score?: number; source: 'vectorize' | 'do_fts5' }> = [];
+  try {
+    if (env.FAILURE_INDEX && typeof env.FAILURE_INDEX.query === 'function') {
+      const topStep = rankedSteps[0];
+      const zeroVec = new Array<number>(384).fill(0);
+      if (topStep) {
+        zeroVec[topStep.stepIdx % 384] = 1;
+      }
+      const vecRes = await env.FAILURE_INDEX.query(zeroVec, { topK: 3 });
+      similarPatterns = (vecRes.matches ?? []).map((m) => ({
+        id: m.id,
+        score: m.score,
+        source: 'vectorize' as const,
+      }));
+    }
+  } catch {
+    try {
+      const topContent = mainSteps.find((s) => s.stepIdx === rankedSteps[0]?.stepIdx)?.content ?? '';
+      const ftsMatches = await stub.searchSteps(topContent.split(/\s+/).slice(0, 3).join(' '), 'main');
+      similarPatterns = ftsMatches.slice(0, 3).map((m) => ({
+        id: `${sessionId}:step:${m.stepIdx}`,
+        source: 'do_fts5' as const,
+      }));
+    } catch {
+      similarPatterns = [];
+    }
+  }
+
+  const quota = await getQuotaSnapshot(env.META_DB, parseHeliumCap(env.HELIUM_DAILY_RESERVE_CAP));
+  const cacheHit = canonRes.ok ? canonRes.cache_hit : false;
+  const responsePayload = {
+    ok: true,
+    sessionId,
+    provenance: {
+      canonicalizer: canonRes.ok ? canonRes.provenance : 'deterministic_offline',
+      decision: decisionRes.provenance,
+    },
+    cache_hit: cacheHit,
+    promptGuardScore: decisionRes.promptGuardScore,
+    rankedSteps,
+    decisionScores: decisionRes.scores,
+    edges: causalEdges,
+    similarPatterns,
+    attempts: {
+      canonicalizer: canonRes.attempts,
+      decision: decisionRes.attempts,
+    },
+    quota,
+  };
+
+  await stub.saveAnalysis(JSON.stringify(responsePayload), causalEdges, {
+    provenance: decisionRes.provenance,
+    cache_hit: cacheHit,
+    topStepIdx: rankedSteps[0]?.stepIdx ?? null,
+  });
+
+  return jsonResponse(responsePayload);
+}
+
+async function handleEscalateSession(
+  request: Request,
+  sessionId: string,
+  env: Env,
+): Promise<Response> {
+  let body: unknown = {};
+  const raw = await request.text();
+  if (raw.trim().length > 0) {
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return jsonResponse({ error: 'Invalid JSON request body' }, 400);
+    }
+  }
+  const parsed = EscalateRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    return jsonResponse({ error: 'Validation failed' }, 400);
+  }
+
+  const stub = env.TRACE_SESSION.getByName(sessionId);
+  const snapshot = await stub.getSessionSnapshot(sessionId);
+  const mainSteps = snapshot.steps.filter((s) => (s.branchId ?? 'main') === 'main');
+  const triples = extractModCueTriplesDeterministic(mainSteps);
+  const summary = formatModCueSummary(triples, 6_000);
+  const prompt =
+    parsed.data.prompt ??
+    `Perform deep causal failure diagnosis on this multi-agent trace. Return ONLY strict JSON: {"rootCauseStepIdx":0,"rootCauseAgent":"...","diagnosis":"...","recommendedIntervention":"..."}\n\n${summary}`;
+
+  const result = await runGenerativeWaterfall({
+    env,
+    task: 'helium_escalate',
+    prompt,
+    schema: HeliumDiagnosisSchema,
+    estimatedTokens: Math.ceil(prompt.length / 4) + 256,
+    escalateToHelium: true,
+    allowCache: false,
+    deterministicFallback: () => ({
+      rootCauseStepIdx: 0,
+      rootCauseAgent: mainSteps[0]?.agentId ?? 'unknown',
+      diagnosis: 'Unused fallback',
+      recommendedIntervention: 'Unused fallback',
+    }),
+  });
+
+  const quota = await getQuotaSnapshot(env.META_DB, parseHeliumCap(env.HELIUM_DAILY_RESERVE_CAP));
+
+  if (!result.ok) {
+    const status = result.errorCode === 'helium_budget_exhausted' ? 429 : 503;
+    return jsonResponse(
+      {
+        ok: false,
+        error: result.errorCode,
+        message: result.message,
+        heliumRemaining: result.heliumRemaining,
+        attempts: result.attempts,
+        quota,
+      },
+      status,
+    );
+  }
+
+  return jsonResponse({
+    ok: true,
+    sessionId,
+    provenance: result.provenance,
+    model: result.model,
+    cache_hit: result.cache_hit,
+    diagnosis: result.data,
+    attempts: result.attempts,
+    quota,
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
@@ -407,6 +663,10 @@ export default {
 
       if (request.method === 'GET' && pathname === '/api/health') {
         return await handleHealth(env);
+      }
+
+      if (request.method === 'GET' && pathname === '/api/quota') {
+        return await handleQuota(env);
       }
 
       if (request.method === 'POST' && pathname === '/api/v1/ingest/trace') {
@@ -439,6 +699,12 @@ export default {
         }
         if (subRoute === 'search' && request.method === 'GET') {
           return await handleSearch(request, sessionId, env);
+        }
+        if (subRoute === 'analyze' && request.method === 'POST') {
+          return await handleAnalyzeSession(request, sessionId, env);
+        }
+        if (subRoute === 'escalate' && request.method === 'POST') {
+          return await handleEscalateSession(request, sessionId, env);
         }
       }
 

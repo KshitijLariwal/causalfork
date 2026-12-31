@@ -20,4 +20,9 @@ export interface Env {
   DECISION_MODEL_PRIMARY: string;
   DECISION_MODEL_FALLBACK: string;
   WEBHOOK_HMAC_SECRET: string;
+  // Encrypted runtime secrets (set via .dev.vars locally or `wrangler secret put` in prod;
+  // NEVER duplicated in wrangler.jsonc vars).
+  GEMINI_API_KEY?: string;
+  OPENROUTER_API_KEY?: string;
+  GROQ_API_KEY?: string;
 }

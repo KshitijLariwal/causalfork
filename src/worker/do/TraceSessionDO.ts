@@ -33,6 +33,16 @@ export type SnapshotStep = Omit<TraceStep, 'toolArgs' | 'expectedArgsSchema'> & 
   toolArgs?: Record<string, JsonValue>;
 };
 
+export interface BranchOutcomeRecord {
+  branchId: string;
+  recoveryUplift: number;
+  beforeScore: number;
+  afterScore: number;
+  provenance: string;
+  model: string;
+  completedAt: string;
+}
+
 export interface SessionSnapshot {
   sessionId: string | null;
   source: string | null;
@@ -41,6 +51,8 @@ export interface SessionSnapshot {
   steps: SnapshotStep[];
   edges: CausalEdge[];
   manifestPins: Array<{ toolName: string; manifestSha256: string; firstSeenStepIdx: number; pinnedAt: string }>;
+  analysisJson?: string | null;
+  branchOutcomes?: BranchOutcomeRecord[];
 }
 
 interface BranchRow {
@@ -178,6 +190,16 @@ export class TraceSessionDO extends DurableObject<Env> {
         agent_id,
         tool_name,
         content
+      );
+
+      CREATE TABLE IF NOT EXISTS branch_outcomes (
+        branch_id TEXT PRIMARY KEY,
+        recovery_uplift REAL NOT NULL,
+        before_score REAL NOT NULL,
+        after_score REAL NOT NULL,
+        provenance TEXT NOT NULL,
+        model TEXT NOT NULL,
+        completed_at TEXT NOT NULL
       );
     `);
   }
@@ -543,6 +565,63 @@ export class TraceSessionDO extends DurableObject<Env> {
   }
 
   /**
+   * Persists the latest causal analysis summary and replaces main-branch causal_edges
+   * with newly computed AE-SCM edges, broadcasting `analysis_updated` to hibernating WS clients.
+   */
+  async saveAnalysis(
+    analysisJson: string,
+    edges: readonly CausalEdge[],
+    summary: { provenance: string; cache_hit: boolean; topStepIdx: number | null },
+  ): Promise<void> {
+    this.sql.exec(
+      'INSERT OR REPLACE INTO session_meta (key, value) VALUES (?1, ?2)',
+      'latest_analysis_json',
+      analysisJson,
+    );
+    this.sql.exec("DELETE FROM causal_edges WHERE branch_id = 'main'");
+    for (const edge of edges) {
+      this.sql.exec(
+        `INSERT OR REPLACE INTO causal_edges (
+          edge_id, branch_id, source_step_idx, target_step_idx, relation, weight
+        ) VALUES (?1, 'main', ?2, ?3, ?4, ?5)`,
+        edge.edgeId,
+        edge.sourceStepIdx,
+        edge.targetStepIdx,
+        edge.relation,
+        edge.weight ?? null,
+      );
+    }
+    this.broadcast({
+      type: 'analysis_updated',
+      provenance: summary.provenance,
+      cache_hit: summary.cache_hit,
+      topStepIdx: summary.topStepIdx,
+      edgeCount: edges.length,
+    });
+  }
+
+  /**
+   * Stores the counterfactual recovery_uplift score for a completed branch and
+   * broadcasts `branch_completed` to hibernating WebSocket subscribers.
+   */
+  async saveBranchOutcome(outcome: BranchOutcomeRecord): Promise<void> {
+    this.sql.exec(
+      `INSERT OR REPLACE INTO branch_outcomes (
+        branch_id, recovery_uplift, before_score, after_score,
+        provenance, model, completed_at
+      ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+      outcome.branchId,
+      outcome.recoveryUplift,
+      outcome.beforeScore,
+      outcome.afterScore,
+      outcome.provenance,
+      outcome.model,
+      outcome.completedAt,
+    );
+    this.broadcast({ type: 'branch_completed', ...outcome });
+  }
+
+  /**
    * Rewinds mutable branch workspace state back to fork_step_idx and records
    * the PITR bookmark metadata. Never touches D1 META_DB.policy_audit_log (OWASP ASI10).
    */
@@ -681,6 +760,18 @@ export class TraceSessionDO extends DurableObject<Env> {
     const pinRows = this.sql
       .exec<ManifestPinRow>('SELECT * FROM manifest_pins ORDER BY tool_name ASC')
       .toArray();
+    const outcomeRows = this.sql
+      .exec<{
+        [key: string]: SqlStorageValue;
+        branch_id: string;
+        recovery_uplift: number;
+        before_score: number;
+        after_score: number;
+        provenance: string;
+        model: string;
+        completed_at: string;
+      }>('SELECT * FROM branch_outcomes ORDER BY completed_at ASC')
+      .toArray();
 
     return {
       sessionId: meta.get('session_id') ?? fallbackSessionId,
@@ -712,6 +803,16 @@ export class TraceSessionDO extends DurableObject<Env> {
         manifestSha256: p.manifest_sha256,
         firstSeenStepIdx: Number(p.first_seen_step_idx),
         pinnedAt: p.pinned_at,
+      })),
+      analysisJson: meta.get('latest_analysis_json') ?? null,
+      branchOutcomes: outcomeRows.map((o) => ({
+        branchId: o.branch_id,
+        recoveryUplift: Number(o.recovery_uplift),
+        beforeScore: Number(o.before_score),
+        afterScore: Number(o.after_score),
+        provenance: o.provenance,
+        model: o.model,
+        completedAt: o.completed_at,
       })),
     };
   }

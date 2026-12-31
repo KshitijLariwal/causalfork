@@ -9,8 +9,8 @@
 | Step 0 — Bootstrap & Guardrails | `COMPLETE` | Repo hygiene, `AGENTS.md`, scoped `.agents/` rules & skills, secret scanner, live provider probe, CF Free bindings |
 | Sprint 1 — Foundation & Core Schemas | `COMPLETE` | Monorepo scaffold, `packages/causal-core/`, `packages/cedar-ir/` 100/100 parity, `TraceSessionDO`, `CounterfactualReplayWorkflow`, D1 `META_DB` migration |
 | Sprint 2A — Datasets, Tri-Engine & Browser ML | `COMPLETE` | 184 real Who&When + 20 curated TRAIL (`3.5M`), ModCue/AE-SCM/DTMC/TRIAGE/`pass^k`, WGSL/PII worker, QuickJS-WASM sandbox (15/15 blocked) |
-| Sprint 2B — Live Inference Waterfall & APIs | `NEXT` | Live provider routing (`gemini-3.5-flash-lite`, `gemini-decision-2`, Groq, Workers AI), KV/D1 cache, quota ledger |
-| Sprint 3 — Dark IDE Workbench & DAG UI | `NOT STARTED` | `apps/web/`, bundled Who&When baseline, deterministic Dagre DAG, 4-viewport layout |
+| Sprint 2B — Live Inference Waterfall & APIs | `COMPLETE` | D1 `response_cache`, Pacific/UTC `quota_ledger` (`9,500` Neuron + Helium caps), 3-tier `gemini-decision-2` router, 5-tier generative waterfall, `/analyze`/`/quota`/`/escalate`, 3-step A2P Workflow, live #1 exact hit on `whowhen-demo-01` |
+| Sprint 3 — Dark IDE Workbench & DAG UI | `NEXT` | `apps/web/`, bundled Who&When baseline, deterministic Dagre DAG, 4-viewport layout |
 | Sprint 4 — Live Inference, Cedar Lab & Client ML | `NOT STARTED` | Provider routing, `gemini-decision-2` EOF guard, lazy WebGPU/WASM modules, honest badges |
 | Sprint 5 — Evals, E2E Gates & Deployment | `NOT STARTED` | Track A/B evals, Playwright 4-viewport overlap gate, live Cloudflare Workers Free deploy |
 
@@ -94,13 +94,23 @@
   - `pnpm run test:worker`: **exit `0`** (`1 passed (1)`, `5 passed (5)` — zero Sprint 1 regressions)
   - `bash scripts/check-secrets.sh`: **exit `0`** (`38 tracked/staged file(s) scanned; .env.example verified placeholder-only`)
 
-## Sprint 2B — Live Inference Waterfall & APIs (`NEXT`)
+## Sprint 2B — Live Inference Waterfall & APIs (`COMPLETE`)
 
-- [ ] Wire live provider adapters (`gemini-3.5-flash-lite`, `gemini-decision-2` via `POST /v1beta/decisions` + `\n---END_OF_TRACE---`, Groq `openai/gpt-oss-120b` + `llama-prompt-guard-2-86m`, Workers AI fallback)
-- [ ] Enforce `503`/timeout/`429` failover waterfall, fence-stripping, Zod `.strict()`, and D1 `quota_ledger` tracking
-- [ ] Connect `CounterfactualReplayWorkflow` to live counterfactual rollout & honest provenance badges
+- [x] Create D1 migration `migrations/0002_response_cache.sql` (`cache_hit: true` strictly gated on real non-expired D1 cache hits)
+- [x] Implement `src/worker/llm/quota-ledger.ts` (Pacific `08:00 UTC` vs `00:00 UTC` windows, atomic upsert, `9,500` Workers AI Neuron safety cap, `HELIUM_DAILY_RESERVE_CAP` reserve gate)
+- [x] Implement `src/worker/llm/decision-router.ts` (compressed ModCue triples + mandatory `\n---END_OF_TRACE---` sentinel, `POST /v1beta/decisions` zero-out-tok primary, Workers AI `@cf/cloudflare/clef-2` → `@cf/zai-org/glm-4.7-flash` fallback, optional Groq prompt guard, honest offline DTMC fallback, VeriPhy `unknown` abstention)
+- [x] Implement `src/worker/llm/waterfall.ts` (D1 `response_cache`, strict BYOK isolation without storing keys, opt-in Helium escalation with zero silent faking, `503`/`429`/`5xx`/timeout/Zod-parse failover through AI Studio → Workers AI → OpenRouter `:free` → Groq `< 4000` tok → Deterministic Offline)
+- [x] Wire `GET /api/quota`, `POST /api/sessions/:id/analyze` (Vectorize with DO FTS5 fallback + WS `analysis_updated`), `POST /api/sessions/:id/escalate`, and upgrade `CounterfactualReplayWorkflow` to bounded 3-step A2P (`Abduct -> Act -> Predict`) continuation + blinded `recovery_uplift`
+- [x] Add deterministic `tests/worker/waterfall-and-analyze.test.ts` (7/7 green) and live `scripts/smoke-live-waterfall.mjs` (`smoke:waterfall`)
+- [x] Pass all Automated Exit Gates:
+  - `pnpm run typecheck`: **exit `0`** (zero errors)
+  - `pnpm run test:unit`: **exit `0`** (`4 passed (4)`, `31 passed (31)`)
+  - `pnpm run test:worker`: **exit `0`** (`2 passed (2)`, `12 passed (12)` — `waterfall-and-analyze` 7/7 + `durable-substrate` 5/5)
+  - `npx wrangler deploy --dry-run`: **exit `0`** (`Total Upload: 887.29 KiB / gzip: 145.07 KiB`)
+  - `node scripts/smoke-live-waterfall.mjs`: **exit `0`** — live `whowhen-demo-01` (`gt_agent=DataVerification_Expert`, `gt_step=3`): Stage 1 `gemini-3.5-flash-lite` (`200`, `3634ms`, `live_ai_studio`), Stage 2 `gemini-decision-2` (`200`, `434ms`, `live_gemini_decision_2`, `eof_sentinel=true`), **#1 `EXACT_STEP_HIT`** (`step=3`, `DataVerification_Expert`, `err_noul=0.1826`, `severity=0.1461`)
+  - `bash scripts/check-secrets.sh`: **exit `0`** (`61 tracked/staged file(s) scanned; .env.example verified placeholder-only`)
 
-## Sprint 3 — Dark IDE Workbench & DAG UI (`NOT STARTED`)
+## Sprint 3 — Dark IDE Workbench & DAG UI (`NEXT`)
 
 - [ ] Scaffold `apps/web/` (React 19, Vite, Tailwind v4, `#0B1120` dark IDE theme, `JetBrains Mono`)
 - [ ] Render bundled Who&When baseline in `< 1s` without blocking on ONNX/WASM

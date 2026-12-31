@@ -10,6 +10,7 @@
     "test:cedar": "vitest run --project unit tests/unit/cedar-parity.test.ts",
     "test:worker": "vitest run --project worker",
     "dev": "wrangler dev",
+    "smoke:waterfall": "node scripts/smoke-live-waterfall.mjs",
     "check:secrets": "bash scripts/check-secrets.sh"
   },
   "dependencies": {

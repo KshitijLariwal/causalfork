@@ -1,6 +1,9 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers';
+import { z } from 'zod';
 import {
   canonicalJsonStringify,
+  extractModCueTriplesDeterministic,
+  formatA2PAnchor,
   HitlApprovalPayloadSchema,
   type CedarAuthRequest,
   type CedarDecision,
@@ -9,6 +12,24 @@ import {
 import { BASELINE_CEDAR_IR, evaluateCedarIr } from '@causalfork/cedar-ir';
 import { appendPolicyAuditRecord } from '../audit.ts';
 import type { CounterfactualWorkflowParams, Env } from '../env.ts';
+import { runDecisionRouter } from '../llm/decision-router.ts';
+import { runGenerativeWaterfall } from '../llm/waterfall.ts';
+
+const A2PContinuationSchema = z
+  .object({
+    turns: z
+      .array(
+        z
+          .object({
+            phase: z.enum(['abduct', 'act', 'predict']),
+            agentId: z.string().min(1),
+            summary: z.string().min(1).max(600),
+          })
+          .strict(),
+      )
+      .length(3),
+  })
+  .strict();
 
 export interface CounterfactualWorkflowOutput {
   sessionId: string;
@@ -18,11 +39,137 @@ export interface CounterfactualWorkflowOutput {
   finalDecision: CedarDecision;
   auditIds: string[];
   continuationStepIdx: number | null;
+  continuationStepCount: number;
+  recoveryUplift: number | null;
+  provenance: string;
+}
+
+async function runA2PContinuation(
+  env: Env,
+  stub: DurableObjectStub<import('../do/TraceSessionDO.ts').TraceSessionDO>,
+  params: CounterfactualWorkflowParams,
+  request: CedarAuthRequest,
+  approvalTag: string,
+): Promise<{
+  continuationStepIdx: number;
+  continuationStepCount: number;
+  recoveryUplift: number;
+  provenance: string;
+  model: string;
+}> {
+  const prompt = [
+    `Generate a bounded 3-turn A2P (Abduct -> Act -> Predict) counterfactual continuation for intervention:`,
+    `"${params.intervention}"`,
+    `Context: session=${params.sessionId}, branch=${params.branchId}, forkStep=${params.forkStepIdx}, agent=${request.principal}, tool=${request.resource} (${approvalTag}).`,
+    `Return ONLY strict JSON: {"turns":[{"phase":"abduct","agentId":"...","summary":"..."},{"phase":"act","agentId":"...","summary":"..."},{"phase":"predict","agentId":"...","summary":"..."}]}`,
+  ].join('\n');
+
+  const waterfallRes = await runGenerativeWaterfall({
+    env,
+    task: 'a2p_continuation',
+    prompt,
+    schema: A2PContinuationSchema,
+    estimatedTokens: Math.ceil(prompt.length / 4) + 256,
+    deterministicFallback: () => ({
+      turns: [
+        {
+          phase: 'abduct',
+          agentId: request.principal,
+          summary: `Identified fault hypothesis at step ${params.forkStepIdx}; isolating intervention "${params.intervention}".`,
+        },
+        {
+          phase: 'act',
+          agentId: request.principal,
+          summary: `Applied ${approvalTag} repair via ${request.resource} under Cedar-IR verification.`,
+        },
+        {
+          phase: 'predict',
+          agentId: request.principal,
+          summary: `Predicted stabilized state with schema verified and downstream cascade halted.`,
+        },
+      ],
+    }),
+  });
+
+  const turns = waterfallRes.ok
+    ? waterfallRes.data.turns
+    : [
+        { phase: 'abduct' as const, agentId: request.principal, summary: `Abducted fault at step ${params.forkStepIdx}.` },
+        { phase: 'act' as const, agentId: request.principal, summary: `Executed ${params.intervention}.` },
+        { phase: 'predict' as const, agentId: request.principal, summary: `Predicted recovery.` },
+      ];
+
+  const provenance = waterfallRes.ok ? waterfallRes.provenance : 'deterministic_offline';
+  const model = waterfallRes.ok ? waterfallRes.model : 'heuristic-local';
+  const now = new Date().toISOString();
+
+  const appendedSteps = [];
+  for (let i = 0; i < turns.length; i += 1) {
+    const t = turns[i]!;
+    const stepIdx = params.forkStepIdx + 1 + i;
+    const anchoredContent = `${formatA2PAnchor(stepIdx, t.agentId, `[${t.phase.toUpperCase()}] ${t.summary}`, 420)}`;
+    const stepObj = {
+      stepIdx,
+      branchId: params.branchId,
+      agentId: t.agentId,
+      agentRole: request.principalRoles[0] ?? 'debugger',
+      kind: (t.phase === 'act' ? 'tool_result' : 'thought') as 'tool_result' | 'thought',
+      content: anchoredContent,
+      toolName: request.resource,
+      toolGroup: request.resourceGroups[0] ?? 'readonly',
+      timestamp: now,
+    };
+    await stub.appendCounterfactualStep(params.branchId, stepObj);
+    appendedSteps.push(stepObj);
+  }
+
+  // Score blinded recovery uplift comparing baseline fork error vs post-intervention error.
+  const beforeTriples = extractModCueTriplesDeterministic([
+    {
+      stepIdx: params.forkStepIdx,
+      agentId: request.principal,
+      kind: 'error',
+      content: `Pre-intervention fault prior to ${params.intervention}`,
+      toolName: request.resource,
+    },
+  ]);
+  const afterTriples = extractModCueTriplesDeterministic(appendedSteps);
+  const [beforeScoreRes, afterScoreRes] = await Promise.all([
+    runDecisionRouter({ env, triples: beforeTriples }),
+    runDecisionRouter({ env, triples: afterTriples }),
+  ]);
+
+  const beforeAvg =
+    beforeScoreRes.scores.reduce((acc, s) => acc + s.errorProb, 0) /
+    Math.max(1, beforeScoreRes.scores.length);
+  const afterAvg =
+    afterScoreRes.scores.reduce((acc, s) => acc + s.errorProb, 0) /
+    Math.max(1, afterScoreRes.scores.length);
+  const recoveryUplift = Number((1 + Math.max(0, beforeAvg - afterAvg)).toFixed(4));
+
+  await stub.saveBranchOutcome({
+    branchId: params.branchId,
+    recoveryUplift,
+    beforeScore: Number(beforeAvg.toFixed(4)),
+    afterScore: Number(afterAvg.toFixed(4)),
+    provenance,
+    model,
+    completedAt: now,
+  });
+
+  return {
+    continuationStepIdx: params.forkStepIdx + 1,
+    continuationStepCount: appendedSteps.length,
+    recoveryUplift,
+    provenance,
+    model,
+  };
 }
 
 /**
- * Durable counterfactual replay workflow with Cedar-IR gate enforcement and
- * asynchronous HITL approval via step.waitForEvent.
+ * Durable counterfactual replay workflow with Cedar-IR gate enforcement,
+ * asynchronous HITL approval via step.waitForEvent, and bounded 3-turn
+ * A2P counterfactual continuation with blinded recovery_uplift scoring.
  */
 export class CounterfactualReplayWorkflow extends WorkflowEntrypoint<
   Env,
@@ -64,21 +211,16 @@ export class CounterfactualReplayWorkflow extends WorkflowEntrypoint<
     });
 
     if (gateResult.decision.decision === 'permit') {
-      const continuationStepIdx = await step.do('execute-permitted-branch', async () => {
-        const nextIdx = params.forkStepIdx + 1;
-        await stub.appendCounterfactualStep(params.branchId, {
-          stepIdx: nextIdx,
-          branchId: params.branchId,
-          agentId: params.cedarRequest.principal,
-          agentRole: params.cedarRequest.principalRoles[0] ?? 'debugger',
-          kind: 'tool_result',
-          content: `[counterfactual-stub] Executed intervention: ${params.intervention}`,
-          toolName: params.cedarRequest.resource,
-          toolGroup: params.cedarRequest.resourceGroups[0] ?? 'readonly',
-          timestamp: new Date().toISOString(),
-        });
+      const cont = await step.do('execute-permitted-branch', async () => {
+        const result = await runA2PContinuation(
+          this.env,
+          stub,
+          params,
+          params.cedarRequest,
+          'policy-permitted',
+        );
         await stub.updateBranchStatus(params.branchId, 'completed', event.instanceId);
-        return nextIdx;
+        return result;
       });
 
       return {
@@ -88,7 +230,10 @@ export class CounterfactualReplayWorkflow extends WorkflowEntrypoint<
         initialDecision: gateResult.decision,
         finalDecision: gateResult.decision,
         auditIds: [gateResult.auditId],
-        continuationStepIdx,
+        continuationStepIdx: cont.continuationStepIdx,
+        continuationStepCount: cont.continuationStepCount,
+        recoveryUplift: cont.recoveryUplift,
+        provenance: cont.provenance,
       };
     }
 
@@ -101,6 +246,9 @@ export class CounterfactualReplayWorkflow extends WorkflowEntrypoint<
         finalDecision: gateResult.decision,
         auditIds: [gateResult.auditId],
         continuationStepIdx: null,
+        continuationStepCount: 0,
+        recoveryUplift: null,
+        provenance: 'policy_denied',
       };
     }
 
@@ -143,24 +291,22 @@ export class CounterfactualReplayWorkflow extends WorkflowEntrypoint<
       });
 
       if (finalDecision.decision === 'permit') {
-        const nextIdx = params.forkStepIdx + 1;
-        await stub.appendCounterfactualStep(params.branchId, {
-          stepIdx: nextIdx,
-          branchId: params.branchId,
-          agentId: updatedRequest.principal,
-          agentRole: updatedRequest.principalRoles[0] ?? 'debugger',
-          kind: 'tool_result',
-          content: `[counterfactual-stub] HITL-approved execution: ${params.intervention}`,
-          toolName: updatedRequest.resource,
-          toolGroup: updatedRequest.resourceGroups[0] ?? 'mutating',
-          timestamp: new Date().toISOString(),
-        });
+        const cont = await runA2PContinuation(
+          this.env,
+          stub,
+          params,
+          updatedRequest,
+          'HITL-approved',
+        );
         await stub.updateBranchStatus(params.branchId, 'completed', event.instanceId);
         return {
           status: 'completed' as const,
           finalDecision,
           auditId: audit.audit_id,
-          continuationStepIdx: nextIdx,
+          continuationStepIdx: cont.continuationStepIdx,
+          continuationStepCount: cont.continuationStepCount,
+          recoveryUplift: cont.recoveryUplift,
+          provenance: cont.provenance,
         };
       }
 
@@ -170,6 +316,9 @@ export class CounterfactualReplayWorkflow extends WorkflowEntrypoint<
         finalDecision,
         auditId: audit.audit_id,
         continuationStepIdx: null,
+        continuationStepCount: 0,
+        recoveryUplift: null,
+        provenance: 'policy_denied',
       };
     });
 
@@ -181,6 +330,9 @@ export class CounterfactualReplayWorkflow extends WorkflowEntrypoint<
       finalDecision: verification.finalDecision,
       auditIds: [gateResult.auditId, verification.auditId],
       continuationStepIdx: verification.continuationStepIdx,
+      continuationStepCount: verification.continuationStepCount,
+      recoveryUplift: verification.recoveryUplift,
+      provenance: verification.provenance,
     };
   }
 }
