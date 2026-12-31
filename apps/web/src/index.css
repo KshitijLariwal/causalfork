@@ -1,0 +1,84 @@
+@import "tailwindcss";
+
+:root {
+  --cf-canvas: #0b1120;
+  --cf-pane: #111827;
+  --cf-border: #1e293b;
+  --cf-ink: #f8fafc;
+  --cf-ink-muted: #94a3b8;
+  --cf-accent: #06b6d4;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--cf-canvas);
+    color: var(--cf-ink);
+    overflow-x: hidden;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+}
+
+/* Keep React Flow dark IDE surface aligned with locked theme tokens */
+.react-flow__pane {
+  background-color: #0b1120;
+}
+
+.react-flow__controls {
+  box-shadow: none !important;
+  border: 1px solid #1e293b !important;
+  border-radius: 6px !important;
+  overflow: hidden;
+}
+
+.react-flow__controls-button {
+  background-color: #111827 !important;
+  border-bottom: 1px solid #1e293b !important;
+  color: #f8fafc !important;
+  fill: #f8fafc !important;
+  width: 28px !important;
+  height: 28px !important;
+}
+
+.react-flow__controls-button:hover {
+  background-color: #1e293b !important;
+  color: #06b6d4 !important;
+  fill: #06b6d4 !important;
+}
+
+.react-flow__controls-button:last-child {
+  border-bottom: none !important;
+}
+
+.react-flow__attribution {
+  display: none !important;
+}
+
+/* Hide scrollbars clutter while keeping panes scrollable */
+.cf-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #1e293b #0b1120;
+}
+
+.cf-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.cf-scroll::-webkit-scrollbar-track {
+  background: #0b1120;
+}
+
+.cf-scroll::-webkit-scrollbar-thumb {
+  background-color: #1e293b;
+  border-radius: 3px;
+}

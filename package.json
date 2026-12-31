@@ -4,11 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.base.json",
+    "typecheck": "tsc --noEmit -p tsconfig.base.json && pnpm --filter @causalfork/web typecheck",
+    "build:web": "node scripts/sync-web-traces.mjs && pnpm --filter @causalfork/web build",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:cedar": "vitest run --project unit tests/unit/cedar-parity.test.ts",
     "test:worker": "vitest run --project worker",
+    "test:e2e:layout": "playwright test tests/e2e/layout-collisions.spec.ts",
     "dev": "wrangler dev",
     "smoke:waterfall": "node scripts/smoke-live-waterfall.mjs",
     "check:secrets": "bash scripts/check-secrets.sh"
@@ -24,6 +26,7 @@
     "@cedar-policy/cedar-wasm": "^4.16.0",
     "@cloudflare/vitest-pool-workers": "^0.23.0",
     "@cloudflare/workers-types": "^5.20261229.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.15.0",
     "typescript": "^5.9.3",
     "vitest": "~4.1.0",

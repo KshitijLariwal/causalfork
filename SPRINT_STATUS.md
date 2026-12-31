@@ -10,7 +10,8 @@
 | Sprint 1 — Foundation & Core Schemas | `COMPLETE` | Monorepo scaffold, `packages/causal-core/`, `packages/cedar-ir/` 100/100 parity, `TraceSessionDO`, `CounterfactualReplayWorkflow`, D1 `META_DB` migration |
 | Sprint 2A — Datasets, Tri-Engine & Browser ML | `COMPLETE` | 184 real Who&When + 20 curated TRAIL (`3.5M`), ModCue/AE-SCM/DTMC/TRIAGE/`pass^k`, WGSL/PII worker, QuickJS-WASM sandbox (15/15 blocked) |
 | Sprint 2B — Live Inference Waterfall & APIs | `COMPLETE` | D1 `response_cache`, Pacific/UTC `quota_ledger` (`9,500` Neuron + Helium caps), 3-tier `gemini-decision-2` router, 5-tier generative waterfall, `/analyze`/`/quota`/`/escalate`, 3-step A2P Workflow, live #1 exact hit on `whowhen-demo-01` |
-| Sprint 3 — Dark IDE Workbench & DAG UI | `NEXT` | `apps/web/`, bundled Who&When baseline, deterministic Dagre DAG, 4-viewport layout |
+| Sprint 3A — Dark IDE Workbench & DAG UI | `COMPLETE` | React 19 + Vite + Tailwind v4 dark IDE, `401.4 KB` fast trace shards, lazy `cedar-wasm`, 4-viewport DAG + 4 inspector tabs, Playwright 5/5 green |
+| Sprint 3B — Live API Integration & Client ML | `NEXT` | Connect UI to `/api/health`, `/api/quota`, `/api/sessions/:id/{analyze,fork,hitl,rollback,escalate}`, WS hibernation stream, lazy WebGPU/Rampart/QuickJS |
 | Sprint 4 — Live Inference, Cedar Lab & Client ML | `NOT STARTED` | Provider routing, `gemini-decision-2` EOF guard, lazy WebGPU/WASM modules, honest badges |
 | Sprint 5 — Evals, E2E Gates & Deployment | `NOT STARTED` | Track A/B evals, Playwright 4-viewport overlap gate, live Cloudflare Workers Free deploy |
 
@@ -110,12 +111,27 @@
   - `node scripts/smoke-live-waterfall.mjs`: **exit `0`** — live `whowhen-demo-01` (`gt_agent=DataVerification_Expert`, `gt_step=3`): Stage 1 `gemini-3.5-flash-lite` (`200`, `3634ms`, `live_ai_studio`), Stage 2 `gemini-decision-2` (`200`, `434ms`, `live_gemini_decision_2`, `eof_sentinel=true`), **#1 `EXACT_STEP_HIT`** (`step=3`, `DataVerification_Expert`, `err_noul=0.1826`, `severity=0.1461`)
   - `bash scripts/check-secrets.sh`: **exit `0`** (`61 tracked/staged file(s) scanned; .env.example verified placeholder-only`)
 
-## Sprint 3 — Dark IDE Workbench & DAG UI (`NEXT`)
+## Sprint 3A — Dark IDE Workbench & DAG UI (`COMPLETE`)
 
-- [ ] Scaffold `apps/web/` (React 19, Vite, Tailwind v4, `#0B1120` dark IDE theme, `JetBrains Mono`)
-- [ ] Render bundled Who&When baseline in `< 1s` without blocking on ONNX/WASM
-- [ ] Build deterministic `@dagrejs/dagre` DAG (`240×84px` nodes, `[data-dag-ready="1"]` post-`fitView`)
-- [ ] Verify 4-viewport non-overlap layout (`1440×900`, `1280×720`, `768×1024`, `390×844`)
+- [x] Sync compact trace shards (`catalog.json` `71 KB`, `whowhen-featured.json` `295 KB`, `trail-curated.json` `35 KB` = `401.4 KB` total) via `scripts/sync-web-traces.mjs` (excluded `3.1 MB` `whowhen-full.json`)
+- [x] Scaffold `apps/web/` (React 19, Vite 8, Tailwind v4, Zustand 5, `@xyflow/react` v12, `@dagrejs/dagre`, `react-resizable-panels` v4, locked `#0B1120` dark IDE theme)
+- [x] Wire `wrangler.jsonc` `"assets"` binding to `./apps/web/dist` (`single-page-application`, no `run_worker_first`)
+- [x] Build 4-viewport layout (`1440×900`, `1280×720`, `768×1024`, `390×844`) with deterministic `240×84px` Dagre DAG, MiniMap hidden `< 1360px`, overlay Telemetry Drawer closed by default, and 4 Inspector tabs (`Diff | Cedar Lab | HITL Gate | Eval & ROI`)
+- [x] Verify lazy-loaded `@cedar-policy/cedar-wasm/web` bundle separation (`dist/assets/cedar_wasm_bg-BZ3oLoQZ.wasm` `4,424.53 kB / gzip: 1,500.40 kB`; `index.html` `0.54 kB`; `index.js` `667.11 kB / gzip: 203.96 kB`; `index.css` `42.20 kB / gzip: 8.25 kB`)
+- [x] Pass all Automated Exit Gates:
+  - `pnpm run build:web`: **exit `0`** (`built in 16.43s`, 10 static asset files)
+  - `pnpm run test:e2e:layout`: **exit `0`** (`5 passed (40.5s)` — `1440×900`, `1280×720`, `768×1024`, `390×844` zero overlap/overflow/console errors, `>=44px` targets, `>=16px` mobile inputs, `PARITY MATCH` Cedar Lab, `59.0%` vs `85.9%` ROI & `?roi=` permalink reload)
+  - `pnpm run typecheck`: **exit `0`** (root `tsconfig.base.json` + `apps/web/tsconfig.json`)
+  - `pnpm run test:unit`: **exit `0`** (`4 passed (4)`, `31 passed (31)`)
+  - `pnpm run test:worker`: **exit `0`** (`2 passed (2)`, `12 passed (12)`)
+  - `npx wrangler deploy --dry-run`: **exit `0`** (`Total Upload: 887.29 KiB / gzip: 145.07 KiB`, `env.ASSETS` bound)
+  - `bash scripts/check-secrets.sh`: **exit `0`** (`67 tracked/staged file(s) scanned; .env.example verified placeholder-only`)
+
+## Sprint 3B — Live API Integration & Client ML (`NEXT`)
+
+- [ ] Connect `apps/web` to live `/api/health`, `/api/quota`, `/api/sessions/:id/{analyze,fork,hitl,rollback,escalate}` and WebSocket Hibernation updates
+- [ ] Add BYOK modal/header controls (in-memory only, never persisted) and honest `Live API` / `Server Cache Hit` / `BYOK` provenance badges
+- [ ] Wire lazy `@causalfork/browser-ml` WebGPU/WASM embeddings, PII redactor, and `@causalfork/sandbox` QuickJS-WASM VeriGap runner into workbench actions
 
 ## Sprint 4 — Live Inference, Cedar Lab & Client ML (`NOT STARTED`)
 
