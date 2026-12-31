@@ -1,0 +1,36 @@
+CausalFork
+Copyright 2026 Kshitij Lariwal
+
+This product includes software developed by Kshitij Lariwal
+(https://github.com/KshitijLariwal/causalfork).
+
+Third-Party Software & Benchmark Attributions
+----------------------------------------------
+
+1. @cedar-policy/cedar-wasm
+   License: Apache License 2.0
+   Source: https://github.com/cedar-policy/cedar
+
+2. quickjs-emscripten / QuickJS-ng
+   License: MIT License
+   Source: https://github.com/justjake/quickjs-emscripten
+
+3. @huggingface/transformers (Transformers.js)
+   License: Apache License 2.0
+   Source: https://github.com/huggingface/transformers.js
+
+4. @xyflow/react (React Flow)
+   License: MIT License
+   Source: https://github.com/xyflow/xyflow
+
+5. Kevin355/Who_and_When Benchmark Dataset (ICML 2025)
+   Normalized trajectories bundled under data/traces/whowhen-full.json
+   and data/traces/whowhen-featured.json (126 Algorithm-Generated +
+   58 Hand-Crafted = 184 trajectories).
+   Source: https://huggingface.co/datasets/Kevin355/Who_and_When
+   Paper: "Which Agent Causes Task Failures and When? On Automated
+   Failure Attribution of LLM Multi-Agent Systems" (ICML 2025).
+
+6. Curated TRAIL-style Fixtures (data/traces/trail-curated.json)
+   20 locally authored multi-error fixtures tagged
+   "curated_synthetic_trail_style"; not downloaded from an upstream dataset.

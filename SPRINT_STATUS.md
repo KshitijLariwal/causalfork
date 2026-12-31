@@ -13,7 +13,8 @@
 | Sprint 3A — Dark IDE Workbench & DAG UI | `COMPLETE` | React 19 + Vite + Tailwind v4 dark IDE, `401.4 KB` fast trace shards, lazy `cedar-wasm`, 4-viewport DAG + 4 inspector tabs, Playwright 5/5 green |
 | Sprint 3B — Live API Integration & Client ML | `COMPLETE` | `/api/sessions/bootstrap` + `/drill`, WS hibernation client, PII redaction, lazy WebGPU/WASM scan, QuickJS-WASM UI, memory-only BYOK/Quota modal, Promptfoo export, 5 live drills, durable E2E `1/1` green |
 | Sprint 4 — Evals, OWASP Red-Team & CI Workflows | `COMPLETE` | Track A det. (`184` Who&When + `20` TRAIL-style + `pass^3` + `20/20` VeriGap), live 20-trace slice (`gemini-decision-2` 20/20 `200`, `48.35%` tok reduction, ECE `0.1690`), Track B `10/10` OWASP ASI01–ASI10, GitHub Actions CI + nightly |
-| Sprint 5 — E2E Gates, Deploy & Post-Mortem | `NEXT` | Live Cloudflare Workers Free deploy, production verification, and final `docs/` post-mortem |
+| Sprint 5A — Legal, ADRs, Post-Mortem, README & Remote Smoke | `COMPLETE` | Official Apache 2.0 `LICENSE`, `NOTICE`, `CITATION.cff`, 3 ADRs, `662`-word `POSTMORTEM.md`, `EXECUTIVE_SUMMARY.md`, evidence-only `README.md`, `tests/e2e/remote-smoke.spec.ts` |
+| Sprint 5B — Live Cloudflare Workers Free Deploy | `LIVE DEPLOY NEXT` | Apply remote D1 migrations, set production secrets, deploy `causalfork-edge`, run `test:e2e:remote`, stamp live HTTPS URL |
 
 ---
 
@@ -174,8 +175,28 @@
   - `ls -lh evals/results .github/workflows`: **exit `0`** (all 3 stamped JSON artifacts + both YAML workflows present)
   - `bash scripts/check-secrets.sh`: **exit `0`** (`95 tracked/staged file(s) scanned; .env.example verified placeholder-only`)
 
-## Sprint 5 — E2E Gates, Deploy & Post-Mortem (`NEXT`)
+## Sprint 5A — Legal, ADRs, Post-Mortem, README & Remote Smoke (`COMPLETE`)
 
-- [ ] Run Track A/B evaluation harnesses in `evals/` and commit results
-- [ ] Pass headless Playwright overlap, overflow, console-error, and mobile font-size gates
-- [ ] Deploy to Cloudflare Workers Free and complete final `docs/` post-mortem
+- [x] Fetch exact official verbatim Apache License 2.0 text (`LICENSE`, `202` lines, `Copyright 2026 Kshitij Lariwal`)
+- [x] Add `NOTICE` (third-party + `Kevin355/Who_and_When` ICML 2025 + curated TRAIL-style attribution) and `CITATION.cff` (CFF v1.2.0)
+- [x] Author 3 concise Architecture Decision Records under `docs/adr/`:
+  - `ADR-001-sqlite-do-and-d1-audit.md` (SQLite DO + Hibernation WS + Workflows + canonical D1 `policy_audit_log`)
+  - `ADR-002-dual-tier-cedar-pdp.md` (lazy `cedar-wasm` + zero-allocation Edge Cedar-IR + `@id` map + 100/100 parity)
+  - `ADR-003-browser-webgpu-and-zero-output-decisions.md` (WGSL WebGPU/WASM + QuickJS-WASM + `POST /v1beta/decisions`)
+- [x] Author `docs/POSTMORTEM.md` (`662` words covering 5 real Sprints 0–4 defects with root cause, detection, fix, guardrail) and 1-page `docs/EXECUTIVE_SUMMARY.md`
+- [x] Author evidence-only flagship `README.md` tracing every metric to `evals/results/*.json` at commit `8b5affdbf80678fdbe9645ef33f1692d406aa720` with honest caveats and zero AI-slop clichés
+- [x] Add `tests/e2e/remote-smoke.spec.ts` and `"test:e2e:remote"` script in `package.json`
+- [x] Pass all Automated Exit Gates:
+  - `ls -lh LICENSE NOTICE CITATION.cff README.md docs/ docs/adr/ tests/e2e/remote-smoke.spec.ts`: **exit `0`**
+  - `pnpm run typecheck`: **exit `0`** (root + `apps/web`)
+  - `pnpm run test:unit`: **exit `0`** (`4 passed (4)`, `31 passed (31)`, `4.52s`, `[cedar-ir-perf] avg 0.032742 ms/eval`)
+  - `pnpm run test:worker`: **exit `0`** (`2 passed (2)`, `12 passed (12)`, `1.92s` test time)
+  - `bash scripts/check-secrets.sh`: **exit `0`** (`106 tracked/staged file(s) scanned; .env.example verified placeholder-only`)
+
+## Sprint 5B — Live Cloudflare Workers Free Deploy (`LIVE DEPLOY NEXT`)
+
+- [ ] Apply D1 migrations remotely (`wrangler d1 migrations apply causalfork-meta --remote`)
+- [ ] Configure production secrets via `wrangler secret put` (`WEBHOOK_HMAC_SECRET`, `GEMINI_API_KEY`, etc.)
+- [ ] Build & deploy (`pnpm run build:web && npx wrangler deploy`)
+- [ ] Run `CAUSALFORK_BASE_URL=https://<deployed-url> pnpm run test:e2e:remote`
+- [ ] Stamp verified live HTTPS URL into `README.md`, `docs/EXECUTIVE_SUMMARY.md`, and `SPRINT_STATUS.md`

@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use CausalFork in research or engineering evaluations, please cite it using this metadata."
+title: "CausalFork: Zero-Cost Causal Multi-Agent Failure Debugger and Durable Governance Workbench"
+type: software
+version: "1.0.0"
+date-released: "2026-12-31"
+license: Apache-2.0
+repository-code: "https://github.com/KshitijLariwal/causalfork"
+authors:
+  - family-names: Lariwal
+    given-names: Kshitij
+keywords:
+  - multi-agent systems
+  - causal failure attribution
+  - cedar policy
+  - durable objects
+  - cloudflare workers
+  - webgpu
+  - quickjs-wasm
+  - owasp agentic top 10

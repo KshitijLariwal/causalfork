@@ -12,6 +12,7 @@
     "test:worker": "vitest run --project worker",
     "test:e2e:layout": "playwright test tests/e2e/layout-collisions.spec.ts",
     "test:e2e:durable": "pnpm run build:web && pnpm run db:migrate:local && DURABLE_E2E=1 playwright test tests/e2e/durable-lifecycle.spec.ts",
+    "test:e2e:remote": "playwright test tests/e2e/remote-smoke.spec.ts",
     "db:migrate:local": "CI=true wrangler d1 migrations apply causalfork-meta --local",
     "dev": "wrangler dev",
     "smoke:waterfall": "node scripts/smoke-live-waterfall.mjs",
