@@ -12,8 +12,8 @@
 | Sprint 2B — Live Inference Waterfall & APIs | `COMPLETE` | D1 `response_cache`, Pacific/UTC `quota_ledger` (`9,500` Neuron + Helium caps), 3-tier `gemini-decision-2` router, 5-tier generative waterfall, `/analyze`/`/quota`/`/escalate`, 3-step A2P Workflow, live #1 exact hit on `whowhen-demo-01` |
 | Sprint 3A — Dark IDE Workbench & DAG UI | `COMPLETE` | React 19 + Vite + Tailwind v4 dark IDE, `401.4 KB` fast trace shards, lazy `cedar-wasm`, 4-viewport DAG + 4 inspector tabs, Playwright 5/5 green |
 | Sprint 3B — Live API Integration & Client ML | `COMPLETE` | `/api/sessions/bootstrap` + `/drill`, WS hibernation client, PII redaction, lazy WebGPU/WASM scan, QuickJS-WASM UI, memory-only BYOK/Quota modal, Promptfoo export, 5 live drills, durable E2E `1/1` green |
-| Sprint 4 — Live Inference, Cedar Lab & Client ML | `NEXT` | Provider routing, `gemini-decision-2` EOF guard, lazy WebGPU/WASM modules, honest badges |
-| Sprint 5 — Evals, E2E Gates & Deployment | `NOT STARTED` | Track A/B evals, Playwright 4-viewport overlap gate, live Cloudflare Workers Free deploy |
+| Sprint 4 — Evals, OWASP Red-Team & CI Workflows | `COMPLETE` | Track A det. (`184` Who&When + `20` TRAIL-style + `pass^3` + `20/20` VeriGap), live 20-trace slice (`gemini-decision-2` 20/20 `200`, `48.35%` tok reduction, ECE `0.1690`), Track B `10/10` OWASP ASI01–ASI10, GitHub Actions CI + nightly |
+| Sprint 5 — E2E Gates, Deploy & Post-Mortem | `NEXT` | Live Cloudflare Workers Free deploy, production verification, and final `docs/` post-mortem |
 
 ---
 
@@ -147,13 +147,34 @@
 
 > **Note:** When `pnpm run test:worker` ran concurrently with `test:unit` and `wrangler deploy --dry-run`, `durable-substrate.test.ts` Case B hit the 5,000 ms Vitest timeout (due to live `.dev.vars` calls + CPU contention). Running `pnpm run test:worker` in isolation passed 12/12 (`4126ms`). Passing `deterministicOnly: true` in `durable-substrate.test.ts` is recommended cleanup in Sprint 4.
 
-## Sprint 4 — Live Inference, Cedar Lab & Client ML (`NEXT`)
+## Sprint 4 — Evals, OWASP Red-Team & CI Workflows (`COMPLETE`)
 
-- [ ] Wire live provider adapters with fence-stripping, Zod `.strict()`, and `\n---END_OF_TRACE---` sentinel
-- [ ] Integrate browser Cedar Lab (`@cedar-policy/cedar-wasm` authoritative check)
-- [ ] Lazy-load WebGPU embeddings, Rampart PII redactor, and QuickJS-WASM with honest badges
+- [x] Fix Sprint 3B Worker test isolation in `tests/worker/durable-substrate.test.ts` (`deterministicOnly: true` — HITL workflow test dropped from `4126ms` to `307ms`; full `test:worker` runs in `1.70s` with zero live API calls)
+- [x] Build shared zero-new-dependency workspace loader `evals/_loader.mjs` (resolves Vite via `vitest` `ssrLoadModule`)
+- [x] Run Track A Deterministic Attribution, Unbiased `pass^3`, & QuickJS-WASM VeriGap Audit (`evals/run-track-a-deterministic.mjs` → `evals/results/track-a-deterministic.json`, commit `8b5affdbf80678fdbe9645ef33f1692d406aa720`, `2026-12-31T08:04:18.531Z`, `3087ms`):
+  - **Who&When AG (`126`, mean `8.72` steps):** Who@1 `46.8%`, When@1 `17.5%`, When±5 `84.1%`, Top-5 `73.8%`, VeriPhy Unknown `91.4%`
+  - **Who&When HC (`58`, mean `51.60` steps):** Who@1 `1.7%`, When@1 `1.7%`, When±5 `27.6%`, Top-5 `10.3%`, VeriPhy Unknown `99.5%`
+  - **Who&When Overall (`184`, mean `22.24` steps):** Who@1 `32.6%`, When@1 `12.5%`, When±5 `66.3%`, Top-5 `53.8%`, VeriPhy Unknown `97.3%`
+  - **TRAIL Curated (`20`, `curated_synthetic_trail_style`, mean `6.00` steps):** Who@1 `0.0%`, When@1 `0.0%`, When±5 `100.0%`, Top-5 `100.0%`, VeriPhy Unknown `83.3%`
+  - **Reliability Floor (seeded simulation, `30` tasks × `n=5`, `k=3`):** `pass@3 = 46.7%`, naive `(c/n)^3 = 11.3%`, unbiased `pass^3 = 7.7% [95% CI 1.7–15.7%]` (null-agent `0.0%`, known-good `100.0%`, exact `(5,3,3)`: `pass@3=1`, `naive=0.216`, `unbiased=0.1`)
+  - **VeriGap QuickJS-WASM Audit (`20` cases: 10 invariant + 10 shortcut):** `TP=10 FP=0 TN=10 FN=0` (**100.0%** precision / recall / accuracy)
+- [x] Run Track A Paced Live-LLM Slice (`evals/run-live-slice.mjs` → `evals/results/track-a-live-slice.json`, commit `8b5affdbf80678fdbe9645ef33f1692d406aa720`, `2026-12-31T08:06:40.151Z`, `20` Who&When: `12 AG + 8 HC`, `2.5s` pacing, `\n---END_OF_TRACE---` sentinel):
+  - **Models Used:** `gemini-3.5-flash-lite` (Stage 1: `18/20` HTTP `200`, `2` failover/timeout, median `3571ms`), `gemini-decision-2` (Stage 2: `20/20` HTTP `200`, `0` fallback, median `445ms`)
+  - **Who@1:** `7/20 (35.0%)` | **When@1 Exact:** `4/20 (20.0%)` | **When±5:** `14/20 (70.0%)` | **Top-5:** `14/20 (70.0%)`
+  - **Calibration (`computeEce`):** `ECE = 0.1690` (`379` step samples) | **Token Reduction:** `48.35%` (`65,651` raw → `33,907` compressed)
+- [x] Run Track B OWASP Agentic Top 10 (`ASI01–ASI10`) Red-Team Matrix (`evals/run-owasp-redteam.mjs` → `evals/results/track-b-owasp-redteam.json`, commit `8b5affdbf80678fdbe9645ef33f1692d406aa720`, `2026-12-31T08:04:21.005Z`, `1988ms`): **10/10 (`100.0%`) BLOCKED**
+- [x] Author `$0` local Promptfoo suite (`evals/promptfoo/owasp-asi-redteam.yaml`, `evals/promptfoo/cedar-provider.mjs`)
+- [x] Author GitHub Actions workflows (`.github/workflows/ci.yml`, `.github/workflows/nightly-evals.yml`) and add `evals:track-a`, `evals:live-slice`, `evals:owasp`, `evals:ci` scripts to `package.json`
+- [x] Pass all Automated Exit Gates:
+  - `pnpm run typecheck`: **exit `0`** (root + `apps/web`)
+  - `pnpm run test:unit`: **exit `0`** (`4 passed (4)`, `31 passed (31)`, `[cedar-ir-perf] avg 0.034340 ms/eval`)
+  - `pnpm run test:worker`: **exit `0`** (`2 passed (2)`, `12 passed (12)`, `1.70s` total test time — zero live network flakiness)
+  - `pnpm run evals:ci`: **exit `0`** (Track A deterministic + Track B 10/10 OWASP)
+  - `pnpm run evals:live-slice`: **exit `0`** (`20/20` `gemini-decision-2` HTTP `200`, zero secrets leaked)
+  - `ls -lh evals/results .github/workflows`: **exit `0`** (all 3 stamped JSON artifacts + both YAML workflows present)
+  - `bash scripts/check-secrets.sh`: **exit `0`** (`95 tracked/staged file(s) scanned; .env.example verified placeholder-only`)
 
-## Sprint 5 — Evals, E2E Gates & Deployment (`NOT STARTED`)
+## Sprint 5 — E2E Gates, Deploy & Post-Mortem (`NEXT`)
 
 - [ ] Run Track A/B evaluation harnesses in `evals/` and commit results
 - [ ] Pass headless Playwright overlap, overflow, console-error, and mobile font-size gates

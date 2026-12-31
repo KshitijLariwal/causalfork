@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Secret hygiene check
+        run: bash scripts/check-secrets.sh
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Unit & Cedar-IR parity tests
+        run: pnpm run test:unit
+
+      - name: Worker / DO / D1 / Workflow tests
+        run: pnpm run test:worker
+
+      - name: Track A deterministic + Track B OWASP ASI01-ASI10 evals
+        run: pnpm run evals:ci
+
+      - name: Build web workbench
+        run: pnpm run build:web
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright 4-viewport layout & overlap gate
+        run: pnpm run test:e2e:layout
+
+      - name: Playwright live durable lifecycle E2E gate
+        run: pnpm run test:e2e:durable
+
+      - name: Wrangler deploy dry-run
+        run: npx wrangler deploy --dry-run
+
+      - name: Upload eval results & Playwright artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-artifacts
+          path: |
+            evals/results/
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -15,6 +15,10 @@
     "db:migrate:local": "CI=true wrangler d1 migrations apply causalfork-meta --local",
     "dev": "wrangler dev",
     "smoke:waterfall": "node scripts/smoke-live-waterfall.mjs",
+    "evals:track-a": "node evals/run-track-a-deterministic.mjs",
+    "evals:live-slice": "node evals/run-live-slice.mjs",
+    "evals:owasp": "node evals/run-owasp-redteam.mjs",
+    "evals:ci": "pnpm run evals:track-a && pnpm run evals:owasp",
     "check:secrets": "bash scripts/check-secrets.sh"
   },
   "dependencies": {

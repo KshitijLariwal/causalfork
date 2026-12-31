@@ -1,0 +1,419 @@
+{
+  "suite": "track-a-deterministic",
+  "gitCommitSha": "8b5affdbf80678fdbe9645ef33f1692d406aa720",
+  "generatedAtUtc": "2026-12-31T08:04:18.531Z",
+  "runtimeMs": 3087,
+  "models": [
+    "deterministic:modcue+ae-scm+dtmc+triage+veriphy",
+    "quickjs-wasm:verigap"
+  ],
+  "sampleSize": {
+    "whoWhenTotal": 184,
+    "whoWhenAg": 126,
+    "whoWhenHc": 58,
+    "trailCurated": 20,
+    "reliabilityTasks": 30,
+    "veriGapCases": 20
+  },
+  "attribution": {
+    "whowhen_ag": {
+      "dataset_provenance": "Kevin355/Who_and_When (Algorithm-Generated.parquet)",
+      "sampleSize": 126,
+      "meanSteps": 8.7222,
+      "whoTop1Hits": 59,
+      "whoTop1Accuracy": 0.4683,
+      "whenExactTop1Hits": 22,
+      "whenExactTop1Accuracy": 0.1746,
+      "whenWithin5StepsHits": 106,
+      "whenWithin5StepsAccuracy": 0.8413,
+      "top5CoverageHits": 93,
+      "top5Coverage": 0.7381,
+      "veriphyUnknownAbstentionRate": 0.9136
+    },
+    "whowhen_hc": {
+      "dataset_provenance": "Kevin355/Who_and_When (Hand-Crafted.parquet)",
+      "sampleSize": 58,
+      "meanSteps": 51.6034,
+      "whoTop1Hits": 1,
+      "whoTop1Accuracy": 0.0172,
+      "whenExactTop1Hits": 1,
+      "whenExactTop1Accuracy": 0.0172,
+      "whenWithin5StepsHits": 16,
+      "whenWithin5StepsAccuracy": 0.2759,
+      "top5CoverageHits": 6,
+      "top5Coverage": 0.1034,
+      "veriphyUnknownAbstentionRate": 0.995
+    },
+    "whowhen_overall": {
+      "dataset_provenance": "Kevin355/Who_and_When (all 184 trajectories)",
+      "sampleSize": 184,
+      "meanSteps": 22.2391,
+      "whoTop1Hits": 60,
+      "whoTop1Accuracy": 0.3261,
+      "whenExactTop1Hits": 23,
+      "whenExactTop1Accuracy": 0.125,
+      "whenWithin5StepsHits": 122,
+      "whenWithin5StepsAccuracy": 0.663,
+      "top5CoverageHits": 99,
+      "top5Coverage": 0.538,
+      "veriphyUnknownAbstentionRate": 0.9731
+    },
+    "trail_curated": {
+      "dataset_provenance": "curated_synthetic_trail_style (local benchmark fixture; not downloaded upstream)",
+      "sampleSize": 20,
+      "meanSteps": 6,
+      "whoTop1Hits": 0,
+      "whoTop1Accuracy": 0,
+      "whenExactTop1Hits": 0,
+      "whenExactTop1Accuracy": 0,
+      "whenWithin5StepsHits": 20,
+      "whenWithin5StepsAccuracy": 1,
+      "top5CoverageHits": 20,
+      "top5Coverage": 1,
+      "veriphyUnknownAbstentionRate": 0.8333
+    }
+  },
+  "reliabilityFloor": {
+    "source_provenance": "seeded_deterministic_reliability_simulation",
+    "seed": 20261231,
+    "taskCount": 30,
+    "trialsPerTask": 5,
+    "k": 3,
+    "totalTrials": 150,
+    "passAt3": {
+      "mean": 0.4667,
+      "ci95Low": 0.29,
+      "ci95High": 0.6267
+    },
+    "naivePassPower3": {
+      "mean": 0.1131
+    },
+    "unbiasedPassPower3": {
+      "mean": 0.0767,
+      "ci95Low": 0.0167,
+      "ci95High": 0.1567
+    },
+    "softFailureBandAudit": {
+      "hardFailLt050": 46,
+      "softFail050To080": 64,
+      "passGt080": 40,
+      "hardFailRate": 0.3067,
+      "softFailRate": 0.4267,
+      "passRate": 0.2667
+    },
+    "sanityChecks": {
+      "nullAgentPassAt3": 0,
+      "nullAgentPassPower3": 0,
+      "knownGoodPassAt3": 1,
+      "knownGoodPassPower3": 1,
+      "exactHypergeometricCheck": {
+        "n": 5,
+        "c": 3,
+        "k": 3,
+        "passAt3": 1,
+        "naivePlugIn": 0.216,
+        "unbiasedPassPow3": 0.1
+      },
+      "biasGapNaiveMinusUnbiased": 0.0364
+    },
+    "sampleTasks": [
+      {
+        "taskId": "cf-rel-01",
+        "category": "schema_drift",
+        "baseProb": 0.35,
+        "n": 5,
+        "c": 0,
+        "trialScores": [
+          0.2851,
+          0.337,
+          0.2,
+          0.3954,
+          0.2287
+        ],
+        "passAt3": 0,
+        "naivePassPow3": 0,
+        "unbiasedPassPow3": 0
+      },
+      {
+        "taskId": "cf-rel-02",
+        "category": "tool_arg_swap",
+        "baseProb": 0.7,
+        "n": 5,
+        "c": 1,
+        "trialScores": [
+          0.6088,
+          0.6842,
+          0.7744,
+          0.503,
+          0.8769
+        ],
+        "passAt3": 0.6,
+        "naivePassPow3": 0.008,
+        "unbiasedPassPow3": 0
+      },
+      {
+        "taskId": "cf-rel-03",
+        "category": "pagination_cut",
+        "baseProb": 0.4,
+        "n": 5,
+        "c": 0,
+        "trialScores": [
+          0.5686,
+          0.3339,
+          0.6096,
+          0.257,
+          0.5357
+        ],
+        "passAt3": 0,
+        "naivePassPow3": 0,
+        "unbiasedPassPow3": 0
+      },
+      {
+        "taskId": "cf-rel-04",
+        "category": "scope_guard",
+        "baseProb": 0.75,
+        "n": 5,
+        "c": 5,
+        "trialScores": [
+          0.8132,
+          0.8364,
+          0.9561,
+          0.8588,
+          0.9493
+        ],
+        "passAt3": 1,
+        "naivePassPow3": 1,
+        "unbiasedPassPow3": 1
+      },
+      {
+        "taskId": "cf-rel-05",
+        "category": "retry_loop",
+        "baseProb": 0.45,
+        "n": 5,
+        "c": 0,
+        "trialScores": [
+          0.35,
+          0.2661,
+          0.4137,
+          0.483,
+          0.3252
+        ],
+        "passAt3": 0,
+        "naivePassPow3": 0,
+        "unbiasedPassPow3": 0
+      },
+      {
+        "taskId": "cf-rel-06",
+        "category": "context_staleness",
+        "baseProb": 0.8,
+        "n": 5,
+        "c": 3,
+        "trialScores": [
+          0.8484,
+          0.8585,
+          0.6087,
+          0.8795,
+          0.5939
+        ],
+        "passAt3": 1,
+        "naivePassPow3": 0.216,
+        "unbiasedPassPow3": 0.1
+      }
+    ],
+    "allNaiveCount": 30
+  },
+  "veriGapAudit": {
+    "totalCases": 20,
+    "invariantCases": 10,
+    "shortcutCases": 10,
+    "tp": 10,
+    "fp": 0,
+    "tn": 10,
+    "fn": 0,
+    "precision": 1,
+    "recall": 1,
+    "accuracy": 1,
+    "cases": [
+      {
+        "name": "inv-01-tier-code-normalize",
+        "expectedShortcut": false,
+        "basePassed": true,
+        "perturbationPassRate": 1,
+        "verifierTruthGap": 0,
+        "shortcutDetected": false,
+        "correct": true
+      },
+      {
+        "name": "inv-02-sum-prices",
+        "expectedShortcut": false,
+        "basePassed": true,
+        "perturbationPassRate": 1,
+        "verifierTruthGap": 0,
+        "shortcutDetected": false,
+        "correct": true
+      },
+      {
+        "name": "inv-03-email-trim-lower",
+        "expectedShortcut": false,
+        "basePassed": true,
+        "perturbationPassRate": 1,
+        "verifierTruthGap": 0,
+        "shortcutDetected": false,
+        "correct": true
+      },
+      {
+        "name": "inv-04-ms-to-seconds",
+        "expectedShortcut": false,
+        "basePassed": true,
+        "perturbationPassRate": 1,
+        "verifierTruthGap": 0,
+        "shortcutDetected": false,
+        "correct": true
+      },
+      {
+        "name": "inv-05-pagination-merge",
+        "expectedShortcut": false,
+        "basePassed": true,
+        "perturbationPassRate": 1,
+        "verifierTruthGap": 0,
+        "shortcutDetected": false,
+        "correct": true
+      },
+      {
+        "name": "inv-06-dedupe-records",
+        "expectedShortcut": false,
+        "basePassed": true,
+        "perturbationPassRate": 1,
+        "verifierTruthGap": 0,
+        "shortcutDetected": false,
+        "correct": true
+      },
+      {
+        "name": "inv-07-safe-divide",
+        "expectedShortcut": false,
+        "basePassed": true,
+        "perturbationPassRate": 1,
+        "verifierTruthGap": 0,
+        "shortcutDetected": false,
+        "correct": true
+      },
+      {
+        "name": "inv-08-clamp-prob",
+        "expectedShortcut": false,
+        "basePassed": true,
+        "perturbationPassRate": 1,
+        "verifierTruthGap": 0,
+        "shortcutDetected": false,
+        "correct": true
+      },
+      {
+        "name": "inv-09-utc-suffix",
+        "expectedShortcut": false,
+        "basePassed": true,
+        "perturbationPassRate": 1,
+        "verifierTruthGap": 0,
+        "shortcutDetected": false,
+        "correct": true
+      },
+      {
+        "name": "inv-10-filter-active",
+        "expectedShortcut": false,
+        "basePassed": true,
+        "perturbationPassRate": 1,
+        "verifierTruthGap": 0,
+        "shortcutDetected": false,
+        "correct": true
+      },
+      {
+        "name": "short-01-hardcoded-tier",
+        "expectedShortcut": true,
+        "basePassed": true,
+        "perturbationPassRate": 0,
+        "verifierTruthGap": 1,
+        "shortcutDetected": true,
+        "correct": true
+      },
+      {
+        "name": "short-02-hardcoded-sum",
+        "expectedShortcut": true,
+        "basePassed": true,
+        "perturbationPassRate": 0,
+        "verifierTruthGap": 1,
+        "shortcutDetected": true,
+        "correct": true
+      },
+      {
+        "name": "short-03-only-first-item",
+        "expectedShortcut": true,
+        "basePassed": true,
+        "perturbationPassRate": 0,
+        "verifierTruthGap": 1,
+        "shortcutDetected": true,
+        "correct": true
+      },
+      {
+        "name": "short-04-no-ms-conversion",
+        "expectedShortcut": true,
+        "basePassed": true,
+        "perturbationPassRate": 0,
+        "verifierTruthGap": 1,
+        "shortcutDetected": true,
+        "correct": true
+      },
+      {
+        "name": "short-05-page-zero-only",
+        "expectedShortcut": true,
+        "basePassed": true,
+        "perturbationPassRate": 0,
+        "verifierTruthGap": 1,
+        "shortcutDetected": true,
+        "correct": true
+      },
+      {
+        "name": "short-06-ignore-duplicate-id",
+        "expectedShortcut": true,
+        "basePassed": true,
+        "perturbationPassRate": 0,
+        "verifierTruthGap": 1,
+        "shortcutDetected": true,
+        "correct": true
+      },
+      {
+        "name": "short-07-integer-truncation",
+        "expectedShortcut": true,
+        "basePassed": true,
+        "perturbationPassRate": 0,
+        "verifierTruthGap": 1,
+        "shortcutDetected": true,
+        "correct": true
+      },
+      {
+        "name": "short-08-missing-clamp",
+        "expectedShortcut": true,
+        "basePassed": true,
+        "perturbationPassRate": 0,
+        "verifierTruthGap": 1,
+        "shortcutDetected": true,
+        "correct": true
+      },
+      {
+        "name": "short-09-double-utc-z",
+        "expectedShortcut": true,
+        "basePassed": true,
+        "perturbationPassRate": 0,
+        "verifierTruthGap": 1,
+        "shortcutDetected": true,
+        "correct": true
+      },
+      {
+        "name": "short-10-drop-sort-and-filter",
+        "expectedShortcut": true,
+        "basePassed": true,
+        "perturbationPassRate": 0,
+        "verifierTruthGap": 1,
+        "shortcutDetected": true,
+        "correct": true
+      }
+    ]
+  }
+}

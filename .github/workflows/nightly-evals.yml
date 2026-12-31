@@ -1,0 +1,50 @@
+name: Nightly Evals
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Secret hygiene check
+        run: bash scripts/check-secrets.sh
+
+      - name: Run Track A deterministic + Track B OWASP red-team
+        run: pnpm run evals:ci
+
+      - name: Run Track A paced live-LLM slice (if GEMINI_API_KEY configured)
+        if: ${{ secrets.GEMINI_API_KEY != '' }}
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: pnpm run evals:live-slice
+
+      - name: Upload stamped eval results
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-eval-results
+          path: evals/results/
+          retention-days: 30

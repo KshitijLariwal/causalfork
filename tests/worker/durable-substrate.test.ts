@@ -274,7 +274,8 @@ describe('CausalFork durable substrate (Worker + DO + D1 + Workflow)', () => {
           forkStepIdx: 0,
           intervention: 'Apply patch with bad hash',
           cedarRequest: mutatingRequest,
-        },
+          deterministicOnly: true,
+        } as unknown as import('../../src/worker/env.ts').CounterfactualWorkflowParams,
       });
 
       await instance.waitForStatus('complete');
@@ -331,7 +332,8 @@ describe('CausalFork durable substrate (Worker + DO + D1 + Workflow)', () => {
           forkStepIdx: 0,
           intervention: 'Apply verified SQL patch',
           cedarRequest: mutatingRequest,
-        },
+          deterministicOnly: true,
+        } as unknown as import('../../src/worker/env.ts').CounterfactualWorkflowParams,
       });
 
       await instance.waitForStatus('complete');
