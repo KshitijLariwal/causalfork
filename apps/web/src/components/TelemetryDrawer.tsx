@@ -2,8 +2,20 @@ import { X } from 'lucide-react';
 import { useDebuggerStore } from '../store/useDebuggerStore.ts';
 
 export function TelemetryDrawer() {
-  const { activeTrace, analyzedSteps, aeScmEdges, provenanceBadge, setTelemetryOpen } =
-    useDebuggerStore();
+  const {
+    activeTrace,
+    analyzedSteps,
+    aeScmEdges,
+    provenanceBadge,
+    apiMode,
+    sessionId,
+    wsStatusLabel,
+    auditLog,
+    redactedEntitiesCount,
+    webgpuSummary,
+    lastDrillNote,
+    setTelemetryOpen,
+  } = useDebuggerStore();
 
   const forbidCount = analyzedSteps.filter((s) => s.cedarDecision.decision === 'forbid').length;
 
@@ -29,21 +41,33 @@ export function TelemetryDrawer() {
 
       <div className="flex-1 min-h-0 overflow-y-auto cf-scroll p-3 font-mono text-[11px] space-y-1 text-[#94A3B8]">
         <div>
-          runtime_provenance: <span className="text-[#06B6D4]">{provenanceBadge}</span>
+          runtime_provenance: <span className="text-[#06B6D4]">{provenanceBadge}</span> · api_mode:{' '}
+          <span className="text-[#F8FAFC]">{apiMode}</span> · ws:{' '}
+          <span className="text-emerald-300">{wsStatusLabel}</span>
+        </div>
+        <div>
+          session_id: <span className="text-[#F8FAFC]">{sessionId ?? 'local-only'}</span> ·
+          d1_audit_rows: <span className="text-[#F8FAFC]">{auditLog.length}</span> ·
+          pii_redacted_before_egress: <span className="text-[#06B6D4]">{redactedEntitiesCount}</span>
         </div>
         <div>
           source_provenance:{' '}
           <span className="text-[#F8FAFC]">{activeTrace?.source_provenance ?? '—'}</span>
         </div>
         <div>
-          steps={analyzedSteps.length} · ae_scm_edges={aeScmEdges.length} · cedar_forbids=
+          steps={analyzedSteps.length} · ae_scm_edges={aeScmEdges.length} · local_forbids=
           {forbidCount}
         </div>
-        <div>
-          ground_truth: agent={activeTrace?.ground_truth_agent ?? '—'} step=#
-          {activeTrace?.ground_truth_step ?? '—'}
-        </div>
-        <div>api_status: Offline Baseline (live /api/health hook enabled in Sprint 3B)</div>
+        {webgpuSummary && (
+          <div>
+            semantic_scan: <span className="text-amber-300">{webgpuSummary}</span>
+          </div>
+        )}
+        {lastDrillNote && (
+          <div>
+            last_event: <span className="text-[#06B6D4]">{lastDrillNote}</span>
+          </div>
+        )}
       </div>
     </div>
   );

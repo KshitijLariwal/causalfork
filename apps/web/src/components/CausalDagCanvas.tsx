@@ -174,6 +174,8 @@ function DagInner() {
     selectedStepIdx,
     setSelectedStepIdx,
     telemetryOpen,
+    webgpuReady,
+    webgpuBadge,
   } = useDebuggerStore();
   const { fitView } = useReactFlow();
   const [dagReady, setDagReady] = useState(false);
@@ -212,6 +214,7 @@ function DagInner() {
     <div
       data-testid="dag-canvas"
       data-dag-ready={dagReady ? '1' : '0'}
+      data-webgpu-ready={webgpuReady ? '1' : '0'}
       className="relative h-full w-full min-w-0 min-h-0 bg-[#0B1120] overflow-hidden"
     >
       {/* Compact Edge Legend HUD (top-left safe area) */}
@@ -228,6 +231,14 @@ function DagInner() {
         <span className="inline-flex items-center gap-1">
           <span className="w-2 h-0.5 bg-[#F59E0B] inline-block" /> semantic
         </span>
+        {webgpuBadge && (
+          <span
+            data-testid="webgpu-runtime-badge"
+            className="text-[#06B6D4] border-l border-[#1E293B] pl-2"
+          >
+            {webgpuBadge}
+          </span>
+        )}
       </div>
 
       <ReactFlow

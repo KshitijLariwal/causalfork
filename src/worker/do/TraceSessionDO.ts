@@ -43,6 +43,16 @@ export interface BranchOutcomeRecord {
   completedAt: string;
 }
 
+export interface PendingHitlRecord {
+  branchId: string;
+  workflowId: string;
+  stepIdx: number;
+  proposedArgsJson: string;
+  proposedArgsSha256: string;
+  status: string;
+  createdAt: string;
+}
+
 export interface SessionSnapshot {
   sessionId: string | null;
   source: string | null;
@@ -53,6 +63,7 @@ export interface SessionSnapshot {
   manifestPins: Array<{ toolName: string; manifestSha256: string; firstSeenStepIdx: number; pinnedAt: string }>;
   analysisJson?: string | null;
   branchOutcomes?: BranchOutcomeRecord[];
+  pendingHitl?: PendingHitlRecord[];
 }
 
 interface BranchRow {
@@ -200,6 +211,16 @@ export class TraceSessionDO extends DurableObject<Env> {
         provenance TEXT NOT NULL,
         model TEXT NOT NULL,
         completed_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS pending_hitl (
+        branch_id TEXT PRIMARY KEY,
+        workflow_id TEXT NOT NULL,
+        step_idx INTEGER NOT NULL,
+        proposed_args_json TEXT NOT NULL,
+        proposed_args_sha256 TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL
       );
     `);
   }
@@ -621,6 +642,33 @@ export class TraceSessionDO extends DurableObject<Env> {
     this.broadcast({ type: 'branch_completed', ...outcome });
   }
 
+  async savePendingHitl(record: PendingHitlRecord): Promise<void> {
+    this.sql.exec(
+      `INSERT OR REPLACE INTO pending_hitl (
+        branch_id, workflow_id, step_idx, proposed_args_json,
+        proposed_args_sha256, status, created_at
+      ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+      record.branchId,
+      record.workflowId,
+      record.stepIdx,
+      record.proposedArgsJson,
+      record.proposedArgsSha256,
+      record.status,
+      record.createdAt,
+    );
+    this.broadcast({ type: 'hitl_pending', ...record });
+  }
+
+  async clearPendingHitl(branchId: string): Promise<void> {
+    this.sql.exec('DELETE FROM pending_hitl WHERE branch_id = ?1', branchId);
+    this.broadcast({ type: 'hitl_resolved', branchId });
+  }
+
+  async appendStepDirect(branchId: string, step: TraceStep): Promise<void> {
+    this.insertStep(branchId, { ...step, branchId });
+    this.broadcast({ type: 'step_appended', branchId, stepIdx: step.stepIdx });
+  }
+
   /**
    * Rewinds mutable branch workspace state back to fork_step_idx and records
    * the PITR bookmark metadata. Never touches D1 META_DB.policy_audit_log (OWASP ASI10).
@@ -772,6 +820,18 @@ export class TraceSessionDO extends DurableObject<Env> {
         completed_at: string;
       }>('SELECT * FROM branch_outcomes ORDER BY completed_at ASC')
       .toArray();
+    const pendingRows = this.sql
+      .exec<{
+        [key: string]: SqlStorageValue;
+        branch_id: string;
+        workflow_id: string;
+        step_idx: number;
+        proposed_args_json: string;
+        proposed_args_sha256: string;
+        status: string;
+        created_at: string;
+      }>('SELECT * FROM pending_hitl ORDER BY created_at DESC')
+      .toArray();
 
     return {
       sessionId: meta.get('session_id') ?? fallbackSessionId,
@@ -813,6 +873,15 @@ export class TraceSessionDO extends DurableObject<Env> {
         provenance: o.provenance,
         model: o.model,
         completedAt: o.completed_at,
+      })),
+      pendingHitl: pendingRows.map((p) => ({
+        branchId: p.branch_id,
+        workflowId: p.workflow_id,
+        stepIdx: Number(p.step_idx),
+        proposedArgsJson: p.proposed_args_json,
+        proposedArgsSha256: p.proposed_args_sha256,
+        status: p.status,
+        createdAt: p.created_at,
       })),
     };
   }

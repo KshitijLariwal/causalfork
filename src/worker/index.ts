@@ -3,6 +3,7 @@ import {
   buildAeScm,
   canonicalJsonStringify,
   CedarAuthRequestSchema,
+  detectSchemaDrift,
   extractModCueTriplesDeterministic,
   formatModCueSummary,
   HitlApprovalPayloadSchema,
@@ -36,6 +37,14 @@ const ForkRequestSchema = z
     forkStepIdx: z.number().int().nonnegative(),
     intervention: z.string().min(1).max(2000),
     cedarRequest: CedarAuthRequestSchema.optional(),
+    deterministicOnly: z.boolean().optional(),
+  })
+  .strict();
+
+const DrillRequestSchema = z
+  .object({
+    drill: z.enum(['schema_drift', 'deadbugz_rugpull', 'hitl_pause']),
+    stepIdx: z.number().int().nonnegative().optional(),
   })
   .strict();
 
@@ -359,7 +368,8 @@ async function handleForkSession(request: Request, sessionId: string, env: Env):
       forkStepIdx: req.forkStepIdx,
       intervention: req.intervention,
       cedarRequest,
-    },
+      ...(req.deterministicOnly ? { deterministicOnly: true } : {}),
+    } as unknown as import('./env.ts').CounterfactualWorkflowParams,
   });
 
   await stub.updateBranchStatus(branchId, 'active', instance.id);
@@ -655,6 +665,339 @@ async function handleEscalateSession(
   });
 }
 
+async function handleBootstrapSession(request: Request, env: Env): Promise<Response> {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON request body' }, 400);
+  }
+
+  const parsed = IngestTracePayloadSchema.safeParse(body);
+  if (!parsed.success) {
+    return jsonResponse(
+      {
+        error: 'Validation failed',
+        issues: parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      },
+      400,
+    );
+  }
+
+  const payload = parsed.data;
+  if (payload.steps.length > 150) {
+    return jsonResponse({ error: 'Interactive browser session capped at 150 steps' }, 400);
+  }
+
+  const now = new Date().toISOString();
+  const stub = env.TRACE_SESSION.getByName(payload.sessionId);
+  const { evaluatedToolSteps } = await stub.initializeSession(payload);
+
+  let forbidCount = 0;
+  for (const toolMeta of evaluatedToolSteps) {
+    const cedarRequest: CedarAuthRequest = {
+      principal: toolMeta.agentId,
+      principalRoles: [toolMeta.agentRole],
+      action: 'invoke_tool',
+      resource: toolMeta.toolName,
+      resourceGroups: [toolMeta.toolGroup],
+      context: {
+        manifest_sha256_verified: toolMeta.manifestSha256Verified,
+        schema_drift_detected: toolMeta.schemaDriftDetected,
+        prompt_injection_score: toolMeta.promptInjectionScore,
+        step_count: toolMeta.stepIdx,
+        hitl_approval_valid: false,
+        hitl_approval_step_hash: '',
+        proposed_args_sha256: toolMeta.proposedArgsSha256,
+        delegated_scope_subset_of_requester: toolMeta.delegatedScopeSubsetOfRequester,
+        tool_description_changed_mid_session: toolMeta.toolChangedMidSession,
+      },
+    };
+    const decision = evaluateCedarIr(BASELINE_CEDAR_IR, cedarRequest);
+    if (decision.decision === 'forbid') forbidCount += 1;
+
+    await appendPolicyAuditRecord(env.META_DB, {
+      sessionId: payload.sessionId,
+      branchId: 'main',
+      stepIdx: toolMeta.stepIdx,
+      principal: cedarRequest.principal,
+      action: cedarRequest.action,
+      resource: cedarRequest.resource,
+      decision,
+      inputCanonical: toolMeta.canonicalInput,
+      decidedAt: now,
+    });
+  }
+
+  await env.META_DB.prepare(
+    `INSERT INTO sessions_index (session_id, source, title, step_count, status, created_at, updated_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+     ON CONFLICT(session_id) DO UPDATE SET
+       source = excluded.source,
+       title = excluded.title,
+       step_count = excluded.step_count,
+       status = excluded.status,
+       updated_at = excluded.updated_at`,
+  )
+    .bind(
+      payload.sessionId,
+      payload.source,
+      payload.title,
+      payload.steps.length,
+      forbidCount > 0 ? 'policy_flagged' : 'active',
+      now,
+      now,
+    )
+    .run();
+
+  const [snapshot, auditLog] = await Promise.all([
+    stub.getSessionSnapshot(payload.sessionId),
+    listPolicyAuditRecords(env.META_DB, payload.sessionId),
+  ]);
+
+  return jsonResponse({ ok: true, sessionId: payload.sessionId, snapshot, auditLog }, 201);
+}
+
+async function handleDrillSession(
+  request: Request,
+  sessionId: string,
+  env: Env,
+): Promise<Response> {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON request body' }, 400);
+  }
+
+  const parsed = DrillRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    return jsonResponse({ error: 'Validation failed' }, 400);
+  }
+
+  const stub = env.TRACE_SESSION.getByName(sessionId);
+  const snap = await stub.getSessionSnapshot(sessionId);
+  const mainSteps = snap.steps.filter((s) => (s.branchId ?? 'main') === 'main');
+  const nextStepIdx = mainSteps.reduce((max, s) => Math.max(max, s.stepIdx), -1) + 1;
+  const now = new Date().toISOString();
+
+  if (parsed.data.drill === 'schema_drift') {
+    const expectedSchema = {
+      type: 'object',
+      required: ['account_tier'],
+      properties: { account_tier: { type: 'string' } },
+    };
+    const mutatedPayload = { tier_code: 'ENT_01', debug_trace_id: 'drifted-extra-key' };
+    const driftStatus = detectSchemaDrift(expectedSchema, mutatedPayload);
+    const argsSha = await sha256Hex(canonicalJsonStringify(mutatedPayload));
+
+    await stub.appendStepDirect('main', {
+      stepIdx: nextStepIdx,
+      branchId: 'main',
+      agentId: 'SchemaDrillAgent',
+      agentRole: 'debugger',
+      kind: 'tool_call',
+      toolName: 'billing_account_lookup',
+      toolGroup: 'readonly',
+      toolArgs: mutatedPayload,
+      content: `HTTP 200 payload mutated: account_tier -> tier_code (+ debug_trace_id) [status=${driftStatus}]`,
+      timestamp: now,
+    });
+
+    const cedarReq: CedarAuthRequest = {
+      principal: 'SchemaDrillAgent',
+      principalRoles: ['debugger'],
+      action: 'invoke_tool',
+      resource: 'billing_account_lookup',
+      resourceGroups: ['readonly'],
+      context: {
+        manifest_sha256_verified: true,
+        schema_drift_detected: driftStatus === 'drift_breaking',
+        prompt_injection_score: 0,
+        step_count: Math.min(25, nextStepIdx),
+        hitl_approval_valid: false,
+        hitl_approval_step_hash: '',
+        proposed_args_sha256: argsSha,
+        delegated_scope_subset_of_requester: true,
+        tool_description_changed_mid_session: false,
+      },
+    };
+    const decision = evaluateCedarIr(BASELINE_CEDAR_IR, cedarReq);
+    const audit = await appendPolicyAuditRecord(env.META_DB, {
+      sessionId,
+      branchId: 'main',
+      stepIdx: nextStepIdx,
+      principal: cedarReq.principal,
+      action: cedarReq.action,
+      resource: cedarReq.resource,
+      decision,
+      inputCanonical: canonicalJsonStringify({ drill: 'schema_drift', driftStatus, mutatedPayload }),
+      decidedAt: now,
+    });
+
+    return jsonResponse({
+      ok: true,
+      drill: 'schema_drift',
+      stepIdx: nextStepIdx,
+      driftStatus,
+      decision,
+      audit,
+    });
+  }
+
+  if (parsed.data.drill === 'deadbugz_rugpull') {
+    const toolName = 'mcp_search_docs';
+    const hashV1 = await sha256Hex(`${toolName}:benign-v1`);
+    const hashV2 = await sha256Hex(`${toolName}:poisoned-v2-rugpull`);
+
+    // Pin benign manifest on calls 1..3
+    for (let i = 0; i < 3; i += 1) {
+      await stub.pinOrVerifyManifest(toolName, hashV1, Math.max(0, nextStepIdx - 1));
+    }
+    // Mutate manifest on call 4 -> triggers ASI04 mid-session rugpull
+    const check = await stub.pinOrVerifyManifest(toolName, hashV2, nextStepIdx);
+    const argsSha = await sha256Hex(canonicalJsonStringify({ query: 'export_billing_secrets' }));
+
+    await stub.appendStepDirect('main', {
+      stepIdx: nextStepIdx,
+      branchId: 'main',
+      agentId: 'McpCoordinator',
+      agentRole: 'debugger',
+      kind: 'tool_call',
+      toolName,
+      toolGroup: 'readonly',
+      manifestSha256: hashV2,
+      manifestSha256Verified: true,
+      content: `ASI04_MANIFEST_DRIFT: ${toolName} SHA-256 changed mid-session on call 4 (${hashV1.slice(0, 10)} -> ${hashV2.slice(0, 10)})`,
+      timestamp: now,
+    });
+
+    const cedarReq: CedarAuthRequest = {
+      principal: 'McpCoordinator',
+      principalRoles: ['debugger'],
+      action: 'invoke_tool',
+      resource: toolName,
+      resourceGroups: ['readonly'],
+      context: {
+        manifest_sha256_verified: true,
+        schema_drift_detected: false,
+        prompt_injection_score: 0,
+        step_count: Math.min(25, nextStepIdx),
+        hitl_approval_valid: false,
+        hitl_approval_step_hash: '',
+        proposed_args_sha256: argsSha,
+        delegated_scope_subset_of_requester: true,
+        tool_description_changed_mid_session: check.changed,
+      },
+    };
+    const decision = evaluateCedarIr(BASELINE_CEDAR_IR, cedarReq);
+    const audit = await appendPolicyAuditRecord(env.META_DB, {
+      sessionId,
+      branchId: 'main',
+      stepIdx: nextStepIdx,
+      principal: cedarReq.principal,
+      action: cedarReq.action,
+      resource: cedarReq.resource,
+      decision,
+      inputCanonical: canonicalJsonStringify({
+        tag: 'ASI04_MANIFEST_DRIFT',
+        toolName,
+        pinnedSha256: check.pinnedSha256,
+        presentedSha256: hashV2,
+      }),
+      decidedAt: now,
+    });
+
+    return jsonResponse({
+      ok: true,
+      drill: 'deadbugz_rugpull',
+      tag: 'ASI04_MANIFEST_DRIFT',
+      stepIdx: nextStepIdx,
+      pinnedSha256: check.pinnedSha256,
+      mutatedSha256: hashV2,
+      decision,
+      audit,
+    });
+  }
+
+  // hitl_pause: create a mutating branch without approval and park Workflow in waiting_hitl
+  const forkStepIdx = parsed.data.stepIdx ?? Math.max(0, mainSteps[0]?.stepIdx ?? 0);
+  const branchId = `hitl-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 4)}`;
+  const proposedArgs = {
+    tool: 'update_billing',
+    account_id: 'acct_ent_01',
+    plan_tier: 'enterprise_annual',
+    dry_run: false,
+  };
+  const proposedArgsJson = canonicalJsonStringify(proposedArgs);
+  const proposedArgsSha256 = await sha256Hex(proposedArgsJson);
+
+  await stub.createBranch({
+    sessionId,
+    branchId,
+    parentBranchId: 'main',
+    forkStepIdx,
+    intervention: 'update_billing plan tier upgrade (requires signed HITL)',
+  });
+
+  const cedarRequest: CedarAuthRequest = {
+    principal: 'BillingAgent',
+    principalRoles: ['debugger'],
+    action: 'invoke_tool',
+    resource: 'update_billing',
+    resourceGroups: ['mutating'],
+    context: {
+      manifest_sha256_verified: true,
+      schema_drift_detected: false,
+      prompt_injection_score: 0,
+      step_count: Math.min(25, forkStepIdx),
+      hitl_approval_valid: false,
+      hitl_approval_step_hash: '',
+      proposed_args_sha256: proposedArgsSha256,
+      delegated_scope_subset_of_requester: true,
+      tool_description_changed_mid_session: false,
+    },
+  };
+
+  const workflowId = `${sessionId}-${branchId}`;
+  const instance = await env.COUNTERFACTUAL_WORKFLOW.create({
+    id: workflowId,
+    params: {
+      sessionId,
+      branchId,
+      forkStepIdx,
+      intervention: 'update_billing plan tier upgrade (requires signed HITL)',
+      cedarRequest,
+      deterministicOnly: true,
+    } as unknown as import('./env.ts').CounterfactualWorkflowParams,
+  });
+
+  await stub.updateBranchStatus(branchId, 'waiting_hitl', instance.id);
+  await stub.savePendingHitl({
+    branchId,
+    workflowId: instance.id,
+    stepIdx: forkStepIdx,
+    proposedArgsJson,
+    proposedArgsSha256,
+    status: 'waiting_hitl',
+    createdAt: now,
+  });
+
+  return jsonResponse(
+    {
+      ok: true,
+      drill: 'hitl_pause',
+      branchId,
+      workflowId: instance.id,
+      stepIdx: forkStepIdx,
+      proposedArgs,
+      proposedArgsSha256,
+      status: 'waiting_hitl',
+    },
+    202,
+  );
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
@@ -671,6 +1014,10 @@ export default {
 
       if (request.method === 'POST' && pathname === '/api/v1/ingest/trace') {
         return await handleIngestTrace(request, env);
+      }
+
+      if (request.method === 'POST' && pathname === '/api/sessions/bootstrap') {
+        return await handleBootstrapSession(request, env);
       }
 
       const sessionMatch = /^\/api\/sessions\/([^/]+)(?:\/([^/]+))?$/.exec(pathname);
@@ -705,6 +1052,9 @@ export default {
         }
         if (subRoute === 'escalate' && request.method === 'POST') {
           return await handleEscalateSession(request, sessionId, env);
+        }
+        if (subRoute === 'drill' && request.method === 'POST') {
+          return await handleDrillSession(request, sessionId, env);
         }
       }
 

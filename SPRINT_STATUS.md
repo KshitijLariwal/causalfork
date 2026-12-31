@@ -11,8 +11,8 @@
 | Sprint 2A — Datasets, Tri-Engine & Browser ML | `COMPLETE` | 184 real Who&When + 20 curated TRAIL (`3.5M`), ModCue/AE-SCM/DTMC/TRIAGE/`pass^k`, WGSL/PII worker, QuickJS-WASM sandbox (15/15 blocked) |
 | Sprint 2B — Live Inference Waterfall & APIs | `COMPLETE` | D1 `response_cache`, Pacific/UTC `quota_ledger` (`9,500` Neuron + Helium caps), 3-tier `gemini-decision-2` router, 5-tier generative waterfall, `/analyze`/`/quota`/`/escalate`, 3-step A2P Workflow, live #1 exact hit on `whowhen-demo-01` |
 | Sprint 3A — Dark IDE Workbench & DAG UI | `COMPLETE` | React 19 + Vite + Tailwind v4 dark IDE, `401.4 KB` fast trace shards, lazy `cedar-wasm`, 4-viewport DAG + 4 inspector tabs, Playwright 5/5 green |
-| Sprint 3B — Live API Integration & Client ML | `NEXT` | Connect UI to `/api/health`, `/api/quota`, `/api/sessions/:id/{analyze,fork,hitl,rollback,escalate}`, WS hibernation stream, lazy WebGPU/Rampart/QuickJS |
-| Sprint 4 — Live Inference, Cedar Lab & Client ML | `NOT STARTED` | Provider routing, `gemini-decision-2` EOF guard, lazy WebGPU/WASM modules, honest badges |
+| Sprint 3B — Live API Integration & Client ML | `COMPLETE` | `/api/sessions/bootstrap` + `/drill`, WS hibernation client, PII redaction, lazy WebGPU/WASM scan, QuickJS-WASM UI, memory-only BYOK/Quota modal, Promptfoo export, 5 live drills, durable E2E `1/1` green |
+| Sprint 4 — Live Inference, Cedar Lab & Client ML | `NEXT` | Provider routing, `gemini-decision-2` EOF guard, lazy WebGPU/WASM modules, honest badges |
 | Sprint 5 — Evals, E2E Gates & Deployment | `NOT STARTED` | Track A/B evals, Playwright 4-viewport overlap gate, live Cloudflare Workers Free deploy |
 
 ---
@@ -127,13 +127,27 @@
   - `npx wrangler deploy --dry-run`: **exit `0`** (`Total Upload: 887.29 KiB / gzip: 145.07 KiB`, `env.ASSETS` bound)
   - `bash scripts/check-secrets.sh`: **exit `0`** (`67 tracked/staged file(s) scanned; .env.example verified placeholder-only`)
 
-## Sprint 3B — Live API Integration & Client ML (`NEXT`)
+## Sprint 3B — Live API Integration & Client ML (`COMPLETE`)
 
-- [ ] Connect `apps/web` to live `/api/health`, `/api/quota`, `/api/sessions/:id/{analyze,fork,hitl,rollback,escalate}` and WebSocket Hibernation updates
-- [ ] Add BYOK modal/header controls (in-memory only, never persisted) and honest `Live API` / `Server Cache Hit` / `BYOK` provenance badges
-- [ ] Wire lazy `@causalfork/browser-ml` WebGPU/WASM embeddings, PII redactor, and `@causalfork/sandbox` QuickJS-WASM VeriGap runner into workbench actions
+- [x] Add `POST /api/sessions/bootstrap` (`<= 150` steps, Cedar-IR eval, D1 `policy_audit_log`, `sessions_index`) and `POST /api/sessions/:id/drill` (`schema_drift`, `deadbugz_rugpull` with `ASI04_MANIFEST_DRIFT`, `hitl_pause`) in `src/worker/index.ts`, plus `pending_hitl` persistence in `TraceSessionDO.ts` and `deterministicOnly` flag in `CounterfactualReplayWorkflow.ts`
+- [x] Add `staticPreviewHealthPlugin()` in `apps/web/vite.config.ts` so `vite preview` serves HTTP `200` `{ ok: false, mode: "static_preview" }` for `/api/health` with zero `404 console.error`
+- [x] Connect `apps/web` to live `/api/health`, `/api/quota`, PII-redacted `bootstrapSession`, `?session=` URL hydration, hibernating WebSocket (`ping`/`pong` + `DO Connected` / `DO Hibernated (0 GB-s)` status pill), and honest runtime provenance badges (`Precomputed Baseline`, `Server Cache Hit`, `Live API`, `BYOK Live`, `Deterministic Offline`)
+- [x] Wire lazy `@causalfork/browser-ml` WGSL cosine runner (`WebGPU Live` / `Software WebGPU` / `WASM Fallback`, `[data-webgpu-ready="1"]`), lazy `@causalfork/sandbox` QuickJS-WASM & VeriGap panel (`SANDBOX_ESCAPE_BLOCKED`), Promptfoo-compatible YAML regression fixture export, memory-only `ByokModal` (keys never persisted), opt-in Helium escalation, and all 5 live Enterprise Audit Drills
+- [x] Add `db:migrate:local` (`CI=true wrangler d1 migrations apply causalfork-meta --local`) and `test:e2e:durable` scripts + `tests/e2e/durable-lifecycle.spec.ts` (SwiftShader WebGPU flags against live `wrangler dev --port 8787 --local`)
+- [x] Build bundle sizes (`apps/web/dist`, 19 files): `index.html` `0.54 kB / gzip 0.37 kB`, `index-C4OIu9a0.js` `693.90 kB / gzip 211.68 kB`, `index-CC-iaR5j.css` `42.89 kB / gzip 8.36 kB`, lazy `cedar_wasm_bg-BZ3oLoQZ.wasm` `4,424.53 kB / gzip 1,500.40 kB`, lazy QuickJS WASM modules `503.13–1,510.75 kB`
+- [x] Pass all Automated Exit Gates:
+  - `pnpm run build:web`: **exit `0`** (`built in 2.69s`, 3 trace shards `401.4 KB` synced)
+  - `pnpm run typecheck`: **exit `0`** (root `tsconfig.base.json` + `apps/web/tsconfig.json`)
+  - `pnpm run test:unit`: **exit `0`** (`4 passed (4)`, `31 passed (31)` — `quickjs-sandbox` 17/17, `causal-core` 5/5, `cedar-parity` 5/5 with `0.133532 ms/eval`, `wgsl-cosine` 4/4)
+  - `pnpm run test:worker`: **exit `0`** (`2 passed (2)`, `12 passed (12)` — `waterfall-and-analyze` 7/7, `durable-substrate` 5/5; `4126ms` for live HITL workflow test)
+  - `pnpm run test:e2e:layout`: **exit `0`** (`5 passed (1.8m)` — all 4 viewports zero overlap/overflow/console errors, Cedar `PARITY MATCH`, ROI `?roi=` reload)
+  - `pnpm run test:e2e:durable`: **exit `0`** (`1 passed (1.0m)`, test `21.5s` — live `wrangler dev`, `?session=` bootstrap, WebGPU/WASM scan, ASI04 rugpull in UI & D1, HITL `waiting_hitl` → `page.reload()` → `Approve HITL` → `completed`, QuickJS `SANDBOX_ESCAPE_BLOCKED`)
+  - `npx wrangler deploy --dry-run`: **exit `0`** (`19 files` from `apps/web/dist`, `Total Upload: 899.54 KiB / gzip: 146.78 KiB`)
+  - `bash scripts/check-secrets.sh`: **exit `0`** (`90 tracked/staged file(s) scanned; .env.example verified placeholder-only`)
 
-## Sprint 4 — Live Inference, Cedar Lab & Client ML (`NOT STARTED`)
+> **Note:** When `pnpm run test:worker` ran concurrently with `test:unit` and `wrangler deploy --dry-run`, `durable-substrate.test.ts` Case B hit the 5,000 ms Vitest timeout (due to live `.dev.vars` calls + CPU contention). Running `pnpm run test:worker` in isolation passed 12/12 (`4126ms`). Passing `deterministicOnly: true` in `durable-substrate.test.ts` is recommended cleanup in Sprint 4.
+
+## Sprint 4 — Live Inference, Cedar Lab & Client ML (`NEXT`)
 
 - [ ] Wire live provider adapters with fence-stripping, Zod `.strict()`, and `\n---END_OF_TRACE---` sentinel
 - [ ] Integrate browser Cedar Lab (`@cedar-policy/cedar-wasm` authoritative check)

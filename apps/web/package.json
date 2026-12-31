@@ -10,8 +10,10 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@causalfork/browser-ml": "workspace:*",
     "@causalfork/causal-core": "workspace:*",
     "@causalfork/cedar-ir": "workspace:*",
+    "@causalfork/sandbox": "workspace:*",
     "@cedar-policy/cedar-wasm": "^4.16.0",
     "@dagrejs/dagre": "^3.1.5",
     "@xyflow/react": "^12.6.0",

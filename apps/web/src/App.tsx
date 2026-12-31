@@ -1,6 +1,7 @@
 import { Activity, BarChart3, GitBranch, ListOrdered } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
+import { ByokModal } from './components/ByokModal.tsx';
 import { CausalDagCanvas } from './components/CausalDagCanvas.tsx';
 import { EvalRoiTab, InspectorPane } from './components/InspectorPane.tsx';
 import { TimelinePane } from './components/TimelinePane.tsx';
@@ -153,6 +154,7 @@ export function App() {
           </Group>
         </main>
       )}
+      <ByokModal />
     </div>
   );
 }

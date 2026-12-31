@@ -1,15 +1,28 @@
-import { CheckCircle2, Copy, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react';
+import { CheckCircle2, Copy, Download, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react';
 import { useState } from 'react';
+import { downloadRegressionFixture } from '../lib/fixtureExport.ts';
 import { computeRoiMetrics } from '../lib/roi.ts';
 import { useDebuggerStore } from '../store/useDebuggerStore.ts';
 import type { InspectorTab } from '../types.ts';
 
 function DiffTab() {
-  const { activeTrace, analyzedSteps, selectedStepIdx } = useDebuggerStore();
+  const {
+    activeTrace,
+    analyzedSteps,
+    selectedStepIdx,
+    apiMode,
+    liveAnalyzing,
+    auditLog,
+    branchOutcomes,
+    lastDrillNote,
+    runLiveAnalysis,
+  } = useDebuggerStore();
   const step = analyzedSteps.find((s) => s.stepIdx === selectedStepIdx);
   if (!step || !activeTrace) {
     return <div className="p-3 text-xs text-[#94A3B8] font-mono">Select a step to inspect.</div>;
   }
+
+  const latestOutcome = branchOutcomes[branchOutcomes.length - 1];
 
   const driftClass =
     step.schemaDriftStatus === 'drift_breaking'
@@ -75,6 +88,43 @@ function DiffTab() {
         </div>
       )}
 
+      {/* Live Analyze + Export Fixture action bar */}
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <button
+          type="button"
+          data-testid="run-live-analysis-btn"
+          disabled={apiMode !== 'live' || liveAnalyzing}
+          title={apiMode !== 'live' ? 'Connect Worker API' : 'Run live waterfall analysis'}
+          onClick={() => void runLiveAnalysis()}
+          className="px-2 py-1 rounded text-[11px] font-mono border border-[#06B6D4]/50 bg-[#06B6D4]/10 text-[#06B6D4] hover:bg-[#06B6D4]/20 disabled:opacity-40 disabled:cursor-not-allowed min-h-[36px] sm:min-h-[28px]"
+        >
+          {liveAnalyzing ? 'Analyzing...' : 'Run Live Analysis'}
+        </button>
+        <button
+          type="button"
+          data-testid="export-fixture-btn"
+          onClick={() => downloadRegressionFixture(activeTrace, step)}
+          className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-mono border border-[#1E293B] bg-[#0B1120] text-[#F8FAFC] hover:border-[#06B6D4] min-h-[36px] sm:min-h-[28px]"
+        >
+          <Download className="w-3 h-3" />
+          Export Fixture
+        </button>
+        {auditLog.length > 0 && (
+          <span
+            data-testid="d1-audit-count"
+            className="text-[10px] font-mono text-amber-300 border border-amber-500/40 bg-amber-500/10 rounded px-1.5 py-0.5"
+          >
+            D1 audit: {auditLog.length}
+          </span>
+        )}
+      </div>
+
+      {lastDrillNote && (
+        <div className="rounded border border-[#06B6D4]/40 bg-[#06B6D4]/10 px-2 py-1.5 font-mono text-[10px] text-[#06B6D4] break-words">
+          {lastDrillNote}
+        </div>
+      )}
+
       {/* Side-by-side Baseline vs Fork Preview Diff */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">
         <div className="bg-[#0B1120] border border-[#1E293B] rounded p-2 min-w-0">
@@ -87,15 +137,23 @@ function DiffTab() {
         </div>
         <div className="bg-[#0B1120] border border-[#1E293B] rounded p-2 min-w-0">
           <div className="text-[10px] font-mono uppercase text-[#06B6D4] mb-1">
-            Fork Preview (Sprint 3B Live)
+            {latestOutcome ? `Completed Fork (${latestOutcome.branchId})` : 'Fork Preview'}
           </div>
           <pre className="text-[11px] font-mono text-[#94A3B8] whitespace-pre-wrap break-words max-h-36 overflow-y-auto cf-scroll">
             {JSON.stringify(
-              {
-                proposed_args_sha256: step.proposedArgsSha256.slice(0, 16) + '...',
-                cedar_decision: step.cedarDecision.decision,
-                live_replay_status: 'disabled_offline_baseline',
-              },
+              latestOutcome
+                ? {
+                    branchId: latestOutcome.branchId,
+                    recovery_uplift: latestOutcome.recoveryUplift,
+                    before_score: latestOutcome.beforeScore,
+                    after_score: latestOutcome.afterScore,
+                    provenance: latestOutcome.provenance,
+                  }
+                : {
+                    proposed_args_sha256: step.proposedArgsSha256.slice(0, 16) + '...',
+                    cedar_decision: step.cedarDecision.decision,
+                    live_replay_status: apiMode === 'live' ? 'ready' : 'connect_worker_api',
+                  },
               null,
               2,
             )}
@@ -122,6 +180,7 @@ function CedarLabTab() {
     cedarResult,
     cedarEvaluating,
     selectedStepIdx,
+    auditLog,
     setPolicyText,
     evaluateSelectedStepCedar,
   } = useDebuggerStore();
@@ -211,19 +270,112 @@ function CedarLabTab() {
           )}
         </div>
       )}
+
+      {auditLog.length > 0 && (
+        <div
+          data-testid="cedar-d1-audit-list"
+          className="bg-[#0B1120] border border-[#1E293B] rounded p-2 font-mono text-[10px] space-y-1 max-h-40 overflow-y-auto cf-scroll"
+        >
+          <div className="text-[#94A3B8] uppercase">Immutable D1 policy_audit_log ({auditLog.length})</div>
+          {auditLog.map((row) => (
+            <div key={row.audit_id} className="border-t border-[#1E293B] pt-1">
+              <span className={row.decision === 'forbid' ? 'text-rose-300' : 'text-emerald-300'}>
+                {row.decision.toUpperCase()}
+              </span>{' '}
+              step#{row.step_idx} {row.resource} — {row.reason_policy_ids.join(', ') || '(default deny)'}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
 function HitlTab() {
-  const { activeTrace, analyzedSteps, selectedStepIdx, hitlDecisions, decideHitl } =
-    useDebuggerStore();
+  const {
+    activeTrace,
+    analyzedSteps,
+    selectedStepIdx,
+    hitlDecisions,
+    pendingHitl,
+    branchOutcomes,
+    hitlSubmitting,
+    decideHitl,
+    approveServerHitl,
+  } = useDebuggerStore();
+  const serverPending = pendingHitl[0];
   const step = analyzedSteps.find((s) => s.stepIdx === selectedStepIdx);
+
+  if (serverPending) {
+    let parsedArgs: unknown = serverPending.proposedArgsJson;
+    try {
+      parsedArgs = JSON.parse(serverPending.proposedArgsJson);
+    } catch {
+      // Keep raw JSON string.
+    }
+    return (
+      <div data-testid="hitl-tab-content" className="p-3 space-y-3 text-xs min-w-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 font-mono text-[11px] text-[#F8FAFC]">
+            <ShieldAlert className="w-4 h-4 text-amber-400" />
+            Durable HITL Gate · {serverPending.branchId}
+          </div>
+          <span
+            data-testid="hitl-status-badge"
+            className="font-mono text-[10px] px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-amber-300"
+          >
+            {serverPending.status}
+          </span>
+        </div>
+
+        <div className="bg-[#0B1120] border border-[#1E293B] rounded p-2 font-mono text-[10px] space-y-1">
+          <div className="text-[#94A3B8]">workflow_id</div>
+          <div className="text-[#F8FAFC] break-all">{serverPending.workflowId}</div>
+          <div className="text-[#94A3B8] pt-1">proposed_args_sha256</div>
+          <div data-testid="hitl-proposed-hash" className="text-[#06B6D4] break-all">
+            {serverPending.proposedArgsSha256}
+          </div>
+        </div>
+
+        <div className="bg-[#0B1120] border border-[#1E293B] rounded p-2">
+          <div className="text-[10px] font-mono uppercase text-[#94A3B8] mb-1">
+            Mutating Action Arguments (awaiting approval)
+          </div>
+          <pre className="text-[10px] font-mono text-[#F8FAFC] whitespace-pre-wrap break-all max-h-40 overflow-y-auto cf-scroll">
+            {JSON.stringify(parsedArgs, null, 2)}
+          </pre>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="hitl-approve-btn"
+            disabled={hitlSubmitting}
+            onClick={() => void approveServerHitl(serverPending, true)}
+            className="flex-1 px-3 py-2 rounded font-mono text-xs bg-emerald-600/20 border border-emerald-500/50 text-emerald-300 hover:bg-emerald-600/30 disabled:opacity-50 min-h-[44px] sm:min-h-[34px]"
+          >
+            {hitlSubmitting ? 'Resuming...' : 'Approve HITL'}
+          </button>
+          <button
+            type="button"
+            data-testid="hitl-reject-btn"
+            disabled={hitlSubmitting}
+            onClick={() => void approveServerHitl(serverPending, false)}
+            className="flex-1 px-3 py-2 rounded font-mono text-xs bg-rose-600/20 border border-rose-500/50 text-rose-300 hover:bg-rose-600/30 disabled:opacity-50 min-h-[44px] sm:min-h-[34px]"
+          >
+            Reject HITL
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!step) return null;
 
   const key = `${activeTrace?.id ?? 'none'}:${step.stepIdx}`;
   const decision = hitlDecisions[key];
   const isForbid = step.cedarDecision.decision === 'forbid';
+  const latestOutcome = branchOutcomes[branchOutcomes.length - 1];
 
   return (
     <div data-testid="hitl-tab-content" className="p-3 space-y-3 text-xs min-w-0">
@@ -287,12 +439,31 @@ function HitlTab() {
           Reject Action
         </button>
       </div>
+      {latestOutcome && (
+        <div
+          data-testid="hitl-completed-outcome"
+          className="rounded border border-emerald-500/40 bg-emerald-500/10 p-2 font-mono text-[10px] text-emerald-300"
+        >
+          status: completed · branch={latestOutcome.branchId} · recovery_uplift=
+          {latestOutcome.recoveryUplift}
+        </div>
+      )}
     </div>
   );
 }
 
 export function EvalRoiTab() {
-  const { roi, roiPermalink, updateRoi, copyRoiPermalink } = useDebuggerStore();
+  const {
+    roi,
+    roiPermalink,
+    sandboxBusy,
+    sandboxReceipt,
+    veriGapReceipt,
+    updateRoi,
+    copyRoiPermalink,
+    runQuickJsEscapeTest,
+    runQuickJsVeriGapAudit,
+  } = useDebuggerStore();
   const [copied, setCopied] = useState(false);
   const metrics = computeRoiMetrics(roi);
 
@@ -461,6 +632,49 @@ export function EvalRoiTab() {
           {roiPermalink}
         </div>
       )}
+
+      {/* Lazy QuickJS-WASM Sandbox & VeriGap Audit */}
+      <div className="pt-2 border-t border-[#1E293B] space-y-2">
+        <div className="font-mono text-[10px] uppercase tracking-wider text-[#94A3B8]">
+          QuickJS-WASM Sandbox &amp; VeriGap Audit
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="quickjs-escape-btn"
+            disabled={sandboxBusy}
+            onClick={() => void runQuickJsEscapeTest()}
+            className="flex-1 px-2 py-1.5 rounded font-mono text-[10px] border border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 disabled:opacity-50 min-h-[44px] sm:min-h-[30px]"
+          >
+            Test Sandbox Escape (ASI05)
+          </button>
+          <button
+            type="button"
+            data-testid="quickjs-verigap-btn"
+            disabled={sandboxBusy}
+            onClick={() => void runQuickJsVeriGapAudit()}
+            className="flex-1 px-2 py-1.5 rounded font-mono text-[10px] border border-[#06B6D4]/40 bg-[#06B6D4]/10 text-[#06B6D4] hover:bg-[#06B6D4]/20 disabled:opacity-50 min-h-[44px] sm:min-h-[30px]"
+          >
+            Run VeriGap Check
+          </button>
+        </div>
+        {sandboxReceipt && (
+          <div
+            data-testid="quickjs-escape-receipt"
+            className="bg-[#0B1120] border border-rose-500/40 rounded p-1.5 font-mono text-[10px] text-rose-300 break-words"
+          >
+            {sandboxReceipt}
+          </div>
+        )}
+        {veriGapReceipt && (
+          <div
+            data-testid="quickjs-verigap-receipt"
+            className="bg-[#0B1120] border border-emerald-500/40 rounded p-1.5 font-mono text-[10px] text-emerald-300 break-words"
+          >
+            {veriGapReceipt}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
