@@ -1,0 +1,51 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "causalfork-edge",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-30",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "TRACE_SESSION",
+        "class_name": "TraceSessionDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["TraceSessionDO"]
+    }
+  ],
+  "workflows": [
+    {
+      "name": "counterfactual-replay",
+      "binding": "COUNTERFACTUAL_WORKFLOW",
+      "class_name": "CounterfactualReplayWorkflow"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "META_DB",
+      "database_name": "causalfork-meta",
+      "database_id": "ad3fc63e-0e8d-4cfa-8726-a5475ab058d8",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vectorize": [
+    {
+      "binding": "FAILURE_INDEX",
+      "index_name": "causalfork-patterns-384"
+    }
+  ],
+  "ai": {
+    "binding": "AI"
+  },
+  "vars": {
+    "APP_ENV": "development",
+    "HELIUM_DAILY_RESERVE_CAP": "15",
+    "DECISION_MODEL_PRIMARY": "gemini-decision-2",
+    "DECISION_MODEL_FALLBACK": "@cf/cloudflare/clef-2"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "@causalfork/cedar-ir",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./wasm": "./src/wasm.ts"
+  },
+  "dependencies": {
+    "@causalfork/causal-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@cedar-policy/cedar-wasm": "^4.16.0"
+  },
+  "peerDependenciesMeta": {
+    "@cedar-policy/cedar-wasm": {
+      "optional": true
+    }
+  }
+}

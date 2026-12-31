@@ -7,7 +7,7 @@
 | Phase | Status | Summary |
 | :--- | :--- | :--- |
 | Step 0 — Bootstrap & Guardrails | `COMPLETE` | Repo hygiene, `AGENTS.md`, scoped `.agents/` rules & skills, secret scanner, live provider probe, CF Free bindings |
-| Sprint 1 — Foundation & Core Schemas | `NOT STARTED` | Monorepo scaffold, `packages/causal-core/`, `packages/cedar-ir/` parity harness |
+| Sprint 1 — Foundation & Core Schemas | `COMPLETE` | Monorepo scaffold, `packages/causal-core/`, `packages/cedar-ir/` 100/100 parity, `TraceSessionDO`, `CounterfactualReplayWorkflow`, D1 `META_DB` migration |
 | Sprint 2 — Edge Worker & Durable Governance | `NOT STARTED` | `src/worker/`, `TraceSessionDO`, D1 `META_DB` audit log, `CounterfactualReplayWorkflow` |
 | Sprint 3 — Dark IDE Workbench & DAG UI | `NOT STARTED` | `apps/web/`, bundled Who&When baseline, deterministic Dagre DAG, 4-viewport layout |
 | Sprint 4 — Live Inference, Cedar Lab & Client ML | `NOT STARTED` | Provider routing, `gemini-decision-2` EOF guard, lazy WebGPU/WASM modules, honest badges |
@@ -57,11 +57,24 @@
 - [x] Record provisioned cardless Cloudflare Free resources (`causalfork-meta`, `causalfork-patterns-384`)
 - [x] Pass automated exit gates (`node --check`, `probe-providers.mjs`, `git add`, `check-secrets.sh`, `git status --short`)
 
-## Sprint 1 — Foundation & Core Schemas (`NOT STARTED`)
+## Sprint 1 — Foundation & Core Schemas (`COMPLETE`)
 
-- [ ] Initialize workspace tooling, `package.json`, and TypeScript configs
-- [ ] Implement `packages/causal-core/` Zod `.strict()` schemas, AE-SCM, DTMC, TRIAGE, `pass^k`
-- [ ] Implement `packages/cedar-ir/` compiler/evaluator with 100% parity against `@cedar-policy/cedar-wasm`
+- [x] Initialize workspace tooling (`package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `wrangler.jsonc`, `vitest.config.ts`)
+- [x] Create canonical D1 `META_DB` migration (`migrations/0001_init.sql`)
+- [x] Implement `packages/causal-core/` Zod `.strict()` schemas, `sha256Hex`, `stripCodeFences`, `parseStrictJson`, `detectSchemaDrift`
+- [x] Author `policies/agent-baseline.cedar` & `policies/causal-schema.cedarschema.json` (validated with zero errors under `@cedar-policy/cedar-wasm@4.16.0`)
+- [x] Implement `packages/cedar-ir/` compiler/evaluator with 100/100 parity against `@cedar-policy/cedar-wasm`
+- [x] Implement `src/worker/do/TraceSessionDO.ts` (SQLite, WebSocket Hibernation API, zero `setInterval`, FTS5, PITR bookmarks, ASI04 manifest pinning)
+- [x] Implement `src/worker/workflows/CounterfactualReplayWorkflow.ts` (`step.waitForEvent("hitl-approval")` + D1 audit trail)
+- [x] Implement `src/worker/index.ts` (health, HMAC-SHA256 + 300s skew + D1 idempotency ingest, session/fork/HITL/rollback/search routes)
+- [x] Pass all Automated Exit Gates:
+  - `pnpm run typecheck`: **exit `0`** (zero errors)
+  - `pnpm run test:cedar`: **exit `0`** (`1 passed (1)`, `5 passed (5)`, **100/100** `cedar-wasm` vs `evaluateCedarIr` parity, `[cedar-ir-perf] 1000 evals in 7.914 ms (avg 0.007914 ms/eval)`)
+  - `pnpm run test:worker`: **exit `0`** (`1 passed (1)`, `5 passed (5)` — `/api/health`, HMAC/skew/idempotency `401/201/200/409`, ASI04 rugpull block, Workflow HITL mismatch-reject & approved-complete, ASI10 D1 audit survival across rollback)
+  - `npx wrangler deploy --dry-run`: **exit `0`** (`Total Upload: 824.93 KiB / gzip: 130.56 KiB`)
+  - `bash scripts/check-secrets.sh`: **exit `0`** (clean; zero secret matches across new Sprint 1 files)
+
+> **Note:** `@cloudflare/vitest-pool-workers@0.23.0` emitted a rename notice (`@cloudflare/vitest-plugin`) and caps local `workerd` compatibility date to `2026-08-22`; `vitest.config.ts` overrides `miniflare.compatibilityDate` to `'2026-08-22'` while `wrangler.jsonc` keeps `"compatibility_date": "2026-12-30"`.
 
 ## Sprint 2 — Edge Worker & Durable Governance (`NOT STARTED`)
 

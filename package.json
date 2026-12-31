@@ -1,0 +1,28 @@
+{
+  "name": "causalfork",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.base.json",
+    "test": "vitest run",
+    "test:cedar": "vitest run --project unit tests/unit/cedar-parity.test.ts",
+    "test:worker": "vitest run --project worker",
+    "dev": "wrangler dev",
+    "check:secrets": "bash scripts/check-secrets.sh"
+  },
+  "dependencies": {
+    "@causalfork/causal-core": "workspace:*",
+    "@causalfork/cedar-ir": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cedar-policy/cedar-wasm": "^4.16.0",
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@cloudflare/workers-types": "^5.20261229.1",
+    "@types/node": "^22.15.0",
+    "typescript": "^5.9.3",
+    "vitest": "~4.1.0",
+    "wrangler": "^4.177.0"
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "": {
+    "entityTypes": {
+      "AgentRole": {},
+      "ToolGroup": {},
+      "Agent": {
+        "memberOfTypes": ["AgentRole"],
+        "shape": {
+          "type": "Record",
+          "attributes": {}
+        }
+      },
+      "Tool": {
+        "memberOfTypes": ["ToolGroup"],
+        "shape": {
+          "type": "Record",
+          "attributes": {}
+        }
+      }
+    },
+    "actions": {
+      "invoke_tool": {
+        "appliesTo": {
+          "principalTypes": ["Agent"],
+          "resourceTypes": ["Tool"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "manifest_sha256_verified": {
+                "type": "Boolean",
+                "required": true
+              },
+              "schema_drift_detected": {
+                "type": "Boolean",
+                "required": true
+              },
+              "prompt_injection_score": {
+                "type": "Long",
+                "required": true
+              },
+              "step_count": {
+                "type": "Long",
+                "required": true
+              },
+              "hitl_approval_valid": {
+                "type": "Boolean",
+                "required": true
+              },
+              "hitl_approval_step_hash": {
+                "type": "String",
+                "required": true
+              },
+              "proposed_args_sha256": {
+                "type": "String",
+                "required": true
+              },
+              "delegated_scope_subset_of_requester": {
+                "type": "Boolean",
+                "required": true
+              },
+              "tool_description_changed_mid_session": {
+                "type": "Boolean",
+                "required": true
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
