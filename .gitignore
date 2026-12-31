@@ -1,0 +1,28 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+
+# Dependencies & build outputs
+node_modules/
+dist/
+.wrangler/
+
+# Test & report artifacts
+playwright-report/
+test-results/
+
+# Local SQLite databases
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Local traces & Python cache
+traces/local/
+.venv/
+__pycache__/
+
+# OS files
+.DS_Store
