@@ -48,7 +48,7 @@
     "binding": "AI"
   },
   "vars": {
-    "APP_ENV": "development",
+    "APP_ENV": "production",
     "HELIUM_DAILY_RESERVE_CAP": "15",
     "DECISION_MODEL_PRIMARY": "gemini-decision-2",
     "DECISION_MODEL_FALLBACK": "@cf/cloudflare/clef-2"

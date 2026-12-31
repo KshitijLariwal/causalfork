@@ -14,7 +14,7 @@
 | Sprint 3B — Live API Integration & Client ML | `COMPLETE` | `/api/sessions/bootstrap` + `/drill`, WS hibernation client, PII redaction, lazy WebGPU/WASM scan, QuickJS-WASM UI, memory-only BYOK/Quota modal, Promptfoo export, 5 live drills, durable E2E `1/1` green |
 | Sprint 4 — Evals, OWASP Red-Team & CI Workflows | `COMPLETE` | Track A det. (`184` Who&When + `20` TRAIL-style + `pass^3` + `20/20` VeriGap), live 20-trace slice (`gemini-decision-2` 20/20 `200`, `48.35%` tok reduction, ECE `0.1690`), Track B `10/10` OWASP ASI01–ASI10, GitHub Actions CI + nightly |
 | Sprint 5A — Legal, ADRs, Post-Mortem, README & Remote Smoke | `COMPLETE` | Official Apache 2.0 `LICENSE`, `NOTICE`, `CITATION.cff`, 3 ADRs, `662`-word `POSTMORTEM.md`, `EXECUTIVE_SUMMARY.md`, evidence-only `README.md`, `tests/e2e/remote-smoke.spec.ts` |
-| Sprint 5B — Live Cloudflare Workers Free Deploy | `LIVE DEPLOY NEXT` | Apply remote D1 migrations, set production secrets, deploy `causalfork-edge`, run `test:e2e:remote`, stamp live HTTPS URL |
+| Sprint 5B — Live Cloudflare Workers Free Deploy | `COMPLETE` | Deployed `https://causalfork-edge.kshitij1729.workers.dev` (`44 ms` startup, `146.78 KiB` gzip, `17` static assets, 4 encrypted secrets), `APP_ENV=production`, `test:e2e:remote` green in `15.7s` |
 
 ---
 
@@ -193,10 +193,12 @@
   - `pnpm run test:worker`: **exit `0`** (`2 passed (2)`, `12 passed (12)`, `1.92s` test time)
   - `bash scripts/check-secrets.sh`: **exit `0`** (`106 tracked/staged file(s) scanned; .env.example verified placeholder-only`)
 
-## Sprint 5B — Live Cloudflare Workers Free Deploy (`LIVE DEPLOY NEXT`)
+## Sprint 5B — Live Cloudflare Workers Free Deploy (`COMPLETE`)
 
-- [ ] Apply D1 migrations remotely (`wrangler d1 migrations apply causalfork-meta --remote`)
-- [ ] Configure production secrets via `wrangler secret put` (`WEBHOOK_HMAC_SECRET`, `GEMINI_API_KEY`, etc.)
-- [ ] Build & deploy (`pnpm run build:web && npx wrangler deploy`)
-- [ ] Run `CAUSALFORK_BASE_URL=https://<deployed-url> pnpm run test:e2e:remote`
-- [ ] Stamp verified live HTTPS URL into `README.md`, `docs/EXECUTIVE_SUMMARY.md`, and `SPRINT_STATUS.md`
+- [x] Apply D1 migrations remotely (`wrangler d1 migrations apply causalfork-meta --remote`)
+- [x] Configure 4 encrypted production secrets via `wrangler secret put` (never duplicated in `wrangler.jsonc` `vars`)
+- [x] Build & deploy `causalfork-edge` (`44 ms` Worker startup, `146.78 KiB` gzipped upload, `17` static assets) at `https://causalfork-edge.kshitij1729.workers.dev`
+- [x] Run `CAUSALFORK_BASE_URL=https://causalfork-edge.kshitij1729.workers.dev pnpm run test:e2e:remote` (**passed in `15.7s`**)
+- [x] Flip `APP_ENV` to `"production"` in `wrangler.jsonc` and stamp live URL across `README.md`, `docs/EXECUTIVE_SUMMARY.md`, `CITATION.cff`, and `SPRINT_STATUS.md`
+
+**Overall Project Status:** `COMPLETE` (Steps 0 through Sprint 5B shipped under strict `$0` / zero-card constraints).

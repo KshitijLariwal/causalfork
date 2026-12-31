@@ -6,6 +6,7 @@ version: "1.0.0"
 date-released: "2026-12-31"
 license: Apache-2.0
 repository-code: "https://github.com/KshitijLariwal/causalfork"
+url: "https://causalfork-edge.kshitij1729.workers.dev"
 authors:
   - family-names: Lariwal
     given-names: Kshitij

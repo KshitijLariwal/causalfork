@@ -1,8 +1,11 @@
 # CausalFork
 
+[![CI](https://github.com/KshitijLariwal/causalfork/actions/workflows/ci.yml/badge.svg)](https://github.com/KshitijLariwal/causalfork/actions/workflows/ci.yml)
+
 **Zero-cost, live-deployed causal multi-agent failure debugger and durable governance workbench.**
 
-> **Live URL:** `TBD (pending Sprint 5B Cloudflare Workers Free deploy)`
+> **Live URL:** https://causalfork-edge.kshitij1729.workers.dev  
+> **Live Deployment:** `44 ms` Worker startup · `146.78 KiB` gzipped upload · `17` static assets · `test:e2e:remote` passing in `15.7s`  
 > **License:** Apache-2.0 · **CI Gates:** `31/31` unit · `12/12` worker · `5/5` 4-viewport layout · `1/1` durable lifecycle E2E · `10/10` OWASP ASI01–ASI10
 
 CausalFork diagnoses which agent and step caused a multi-agent trajectory failure, blocks unsafe tool calls via dual-tier Cedar policies, suspends mutating actions inside durable human-in-the-loop (HITL) Cloudflare Workflows that survive idle hibernation and full page reloads, and audits counterfactual repairs inside an isolated QuickJS-WASM sandbox—strictly within `$0` / zero-card limits.
@@ -128,7 +131,7 @@ A matching `$0` Promptfoo config lives at [evals/promptfoo/owasp-asi-redteam.yam
 
 | Component | Service Used | Status / Cap | Permanently Excluded |
 | :--- | :--- | :--- | :--- |
-| Compute & Static Assets | Cloudflare Workers Free (`899.54 KiB` / `146.78 KiB` gzip, `19` assets) | No `run_worker_first` on static paths | Vercel Hobby, Dynamic Workers |
+| Compute & Static Assets | Cloudflare Workers Free (`899.54 KiB` / `146.78 KiB` gzip, `17` assets, `44 ms` startup) | No `run_worker_first` on static paths | Vercel Hobby, Dynamic Workers |
 | Durable State & HITL | SQLite DO (`TraceSessionDO`) + Workflows | Hibernating WS, zero `setInterval` | Supabase Free (7-day pause) |
 | Audit, Cache & Quota | Cloudflare D1 (`causalfork-meta`) | Canonical append-only `policy_audit_log` | Cloudflare R2 (card required) |
 | Pattern Similarity | Vectorize (`causalfork-patterns-384`, 384d) | Graceful fallback to DO FTS5 | Paid vector DBs |
@@ -162,10 +165,10 @@ pnpm run test:e2e:layout    # 4 viewports (1440×900, 1280×720, 768×1024, 390�
 pnpm run test:e2e:durable   # Live Wrangler Dev: WebGPU/WASM, ASI04, HITL reload, QuickJS
 ```
 
-For production verification after Sprint 5B deployment:
+Verify against the live deployed Cloudflare Worker (`test:e2e:remote` passed in `15.7s`):
 
 ```bash
-CAUSALFORK_BASE_URL=https://<deployed-worker-url> pnpm run test:e2e:remote
+CAUSALFORK_BASE_URL=https://causalfork-edge.kshitij1729.workers.dev pnpm run test:e2e:remote
 ```
 
 ---

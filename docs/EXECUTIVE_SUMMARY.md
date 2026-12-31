@@ -33,4 +33,4 @@ Multi-agent systems fail silently across long tool chains: HTTP `200` schema mut
 
 - Architecture Decisions: [ADR-001](./adr/ADR-001-sqlite-do-and-d1-audit.md) · [ADR-002](./adr/ADR-002-dual-tier-cedar-pdp.md) · [ADR-003](./adr/ADR-003-browser-webgpu-and-zero-output-decisions.md)
 - Engineering Post-Mortem: [docs/POSTMORTEM.md](./POSTMORTEM.md)
-- Live Production URL: **pending Sprint 5B deploy**
+- Live Production URL: https://causalfork-edge.kshitij1729.workers.dev (`44 ms` Worker startup, `146.78 KiB` gzipped upload, `17` static assets, `test:e2e:remote` passing in `15.7s`)
