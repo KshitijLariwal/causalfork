@@ -37,10 +37,14 @@ jobs:
         run: pnpm run evals:ci
 
       - name: Run Track A paced live-LLM slice (if GEMINI_API_KEY configured)
-        if: ${{ secrets.GEMINI_API_KEY != '' }}
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: pnpm run evals:live-slice
+        run: |
+          if [ -n "${GEMINI_API_KEY:-}" ]; then
+            pnpm run evals:live-slice
+          else
+            echo "Skipping live slice (GEMINI_API_KEY secret not configured)."
+          fi
 
       - name: Upload stamped eval results
         uses: actions/upload-artifact@v4
